@@ -1,20 +1,30 @@
-name: Build Android APK Directly on GitHub
+name: Build & Release NUVORA Android APK
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
-      api_url:
-        description: 'NUVORA cPanel API v1 URL'
+      nuvora_url:
+        description: 'URL Server NUVORA (contoh: https://mierunai.dev)'
         required: true
-        default: 'https://mierunai.dev/api/v1'
-      build_variant:
-        description: 'Gradle build type'
-        required: true
-        type: choice
-        default: 'release'
-        options:
-          - release
-          - debug
+        default: 'https://mierunai.dev'
+      update_check_url:
+        description: 'URL API Auto-Update dari web Mierunai (contoh: https://dash.mierunai.dev/api/nuvora.php)'
+        required: false
+        default: 'https://dash.mierunai.dev/api/nuvora.php'
+      google_web_client_id:
+        description: 'Google Web Client ID (opsional)'
+        required: false
+        default: ''
+      release_version:
+        description: 'Publikasikan ke GitHub Release? Isi nomor versi (mis. 1.6.0), kosongkan jika hanya build biasa'
+        required: false
+        default: '1.6.0'
+
+permissions:
+  contents: write
 
 jobs:
   build-android-apk:
@@ -34,35 +44,122 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Resolve Version, API URL & Update URL
+        id: meta
+        run: |
+          BASE_URL="${{ inputs.nuvora_url }}"
+          if [ -z "$BASE_URL" ]; then BASE_URL="https://mierunai.dev"; fi
+          BASE_URL="${BASE_URL%/}"
+          API_URL="${BASE_URL}/api/v1"
+
+          UPDATE_URL="${{ inputs.update_check_url }}"
+          if [ -z "$UPDATE_URL" ]; then UPDATE_URL="https://dash.mierunai.dev/api/nuvora.php"; fi
+
+          REL_VER="${{ inputs.release_version }}"
+          PUBLISH="false"
+          if [ -n "$REL_VER" ]; then
+            VERSION="${REL_VER#v}"
+            PUBLISH="true"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+            PUBLISH="true"
+          else
+            VERSION=$(node -p "require('./package.json').version")
+          fi
+
+          VERSION_CODE=$(node -e "const p='${VERSION}'.split('.').map(n=>parseInt(n,10)||0); console.log((p[0]||1)*10000 + (p[1]||0)*100 + (p[2]||0));")
+          APK_NAME="NUVORA-v${VERSION}.apk"
+
+          echo "api_url=${API_URL}" >> $GITHUB_OUTPUT
+          echo "update_url=${UPDATE_URL}" >> $GITHUB_OUTPUT
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "version_code=${VERSION_CODE}" >> $GITHUB_OUTPUT
+          echo "apk_name=${APK_NAME}" >> $GITHUB_OUTPUT
+          echo "publish=${PUBLISH}" >> $GITHUB_OUTPUT
+
+          echo "Building ${APK_NAME} (versionCode=${VERSION_CODE}, publish=${PUBLISH})"
+          echo "API: ${API_URL} | Update API: ${UPDATE_URL}"
+
+      - name: Sync app.json with Version & URLs
+        env:
+          BUILD_VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          BUILD_API_URL: ${{ steps.meta.outputs.api_url }}
+          BUILD_UPDATE_URL: ${{ steps.meta.outputs.update_url }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            cfg.expo.version = process.env.BUILD_VERSION;
+            cfg.expo.android = cfg.expo.android || {};
+            cfg.expo.android.versionCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 10600;
+            cfg.expo.extra = cfg.expo.extra || {};
+            cfg.expo.extra.apiUrl = process.env.BUILD_API_URL;
+            cfg.expo.extra.updateUrl = process.env.BUILD_UPDATE_URL;
+            fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2) + '\n');
+          "
+
       - name: Install npm dependencies
         run: npm install --legacy-peer-deps
 
       - name: Verify JS Bundle (Expo Export Check)
         env:
-          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          EXPO_PUBLIC_API_URL: ${{ steps.meta.outputs.api_url }}
+          EXPO_PUBLIC_UPDATE_URL: ${{ steps.meta.outputs.update_url }}
+          EXPO_PUBLIC_GOOGLE_CLIENT_ID: ${{ inputs.google_web_client_id }}
         run: npx expo export --platform android --output-dir .expo-bundle-check && rm -rf .expo-bundle-check
 
       - name: Generate Native Android Project (Expo Prebuild)
         env:
-          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          EXPO_PUBLIC_API_URL: ${{ steps.meta.outputs.api_url }}
+          EXPO_PUBLIC_UPDATE_URL: ${{ steps.meta.outputs.update_url }}
+          EXPO_PUBLIC_GOOGLE_CLIENT_ID: ${{ inputs.google_web_client_id }}
         run: npx expo prebuild --platform android --non-interactive --clean
 
-      - name: Build Android APK
+      - name: Build Android Release APK
         working-directory: android
         env:
-          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          EXPO_PUBLIC_API_URL: ${{ steps.meta.outputs.api_url }}
+          EXPO_PUBLIC_UPDATE_URL: ${{ steps.meta.outputs.update_url }}
+          EXPO_PUBLIC_GOOGLE_CLIENT_ID: ${{ inputs.google_web_client_id }}
           NODE_OPTIONS: '--max-old-space-size=4096'
         run: |
           chmod +x gradlew
-          if [ "${{ inputs.build_variant }}" = "debug" ]; then
-            ./gradlew assembleDebug --no-daemon --stacktrace
-          else
-            ./gradlew assembleRelease --no-daemon --stacktrace
-          fi
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Upload APK Artifact
+      - name: Rename APK to NUVORA-vX.Y.Z.apk
+        run: |
+          mkdir -p release-out
+          SRC=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$SRC" ]; then
+            echo "ERROR: Release APK not found!"
+            exit 1
+          fi
+          cp "$SRC" "release-out/${{ steps.meta.outputs.apk_name }}"
+          ls -lh "release-out/${{ steps.meta.outputs.apk_name }}"
+
+      - name: Publish Direct APK to GitHub Releases (Auto-Detected by Mierunai)
+        if: steps.meta.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.meta.outputs.version }}
+          name: NUVORA v${{ steps.meta.outputs.version }}
+          make_latest: true
+          body: |
+            <!-- version_code: ${{ steps.meta.outputs.version_code }} -->
+            ### NUVORA v${{ steps.meta.outputs.version }} (Android Native APK)
+            - Profil modern terbaru (Foto Profil di Header Home & Menu, tab Semua/Foto/Reels, daftar Teman)
+            - Opsi Postingan lengkap (Sematkan, Simpan, Edit, Edit Privasi, Arsip, Sampah, Nonaktifkan Notifikasi, Salin Tautan)
+            - Story 24 Jam bisa di-Reply langsung masuk ke Pesan & Reaksi
+            - Refresh otomatis saat menekan tab Home & perbaikan Badge Verified di komentar
+            - Live Studio Kamera Depan/Belakang & Game Streaming + Pro Chat (File, Voice Note, Reply, Edit/Hapus)
+            - Download langsung `${{ steps.meta.outputs.apk_name }}` tanpa ZIP & terdeteksi otomatis oleh Mierunai Portal
+          files: |
+            release-out/${{ steps.meta.outputs.apk_name }}
+
+      - name: Upload Backup Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: nuvora-android-${{ inputs.build_variant }}-apk
-          path: android/app/build/outputs/apk/**/*.apk
+          name: NUVORA-v${{ steps.meta.outputs.version }}-apk
+          path: release-out/${{ steps.meta.outputs.apk_name }}
           retention-days: 14
