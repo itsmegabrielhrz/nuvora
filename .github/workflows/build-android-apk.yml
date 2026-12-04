@@ -1,0 +1,62 @@
+name: Build Android APK Directly on GitHub
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: 'NUVORA cPanel API v1 URL'
+        required: true
+        default: 'https://nuvora.loc.cc/api/v1'
+      build_variant:
+        description: 'Gradle build type'
+        required: true
+        type: choice
+        default: 'release'
+        options:
+          - release
+          - debug
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java 17 (Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install npm dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Generate Native Android Project (Expo Prebuild)
+        env:
+          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+        run: npx expo prebuild --platform android --non-interactive --clean
+
+      - name: Build Android APK
+        working-directory: android
+        env:
+          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+        run: |
+          chmod +x gradlew
+          if [ "${{ inputs.build_variant }}" = "debug" ]; then
+            ./gradlew assembleDebug --no-daemon
+          else
+            ./gradlew assembleRelease --no-daemon
+          fi
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuvora-android-${{ inputs.build_variant }}-apk
+          path: android/app/build/outputs/apk/**/*.apk
+          retention-days: 14
