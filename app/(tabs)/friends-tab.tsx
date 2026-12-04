@@ -10,6 +10,7 @@ import { Radius, useNuvoraTheme } from '@/theme/tokens';
 
 export default function FriendsTabScreen() {
   const { user, theme } = useAppStore();
+  const userId = user?.id ?? null;
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
   const [incoming, setIncoming] = useState<any[]>([]);
@@ -17,7 +18,7 @@ export default function FriendsTabScreen() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     setLoading(true);
     try {
       const res = await apiRequest<{ incoming: any[]; friends: any[] }>('/friends');
@@ -28,7 +29,7 @@ export default function FriendsTabScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
     load();

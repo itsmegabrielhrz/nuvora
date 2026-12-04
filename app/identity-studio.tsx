@@ -11,7 +11,7 @@ const SWATCHES = ['#8067EB', '#48D9C1', '#EC4899', '#F59E0B', '#3B82F6', '#22C55
 const PRESETS = ['classic', 'showcase', 'minimal', 'creator'] as const;
 
 export default function IdentityStudioScreen() {
-  const { user, theme, refreshMe } = useAppStore();
+  const { user, theme, refreshMe, setPickerActive } = useAppStore();
   const palette = useNuvoraTheme(theme);
 
   const [displayName, setDisplayName] = useState(user?.display_name || '');
@@ -25,26 +25,36 @@ export default function IdentityStudioScreen() {
   const [progress, setProgress] = useState(0);
 
   const pickAvatar = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.85,
-    });
-    if (!res.canceled && res.assets[0]) {
-      setNewAvatarUri(res.assets[0].uri);
+    setPickerActive(true);
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.85,
+      });
+      if (!res.canceled && res.assets[0]) {
+        setNewAvatarUri(res.assets[0].uri);
+      }
+    } finally {
+      setTimeout(() => setPickerActive(false), 600);
     }
   };
 
   const pickCover = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [16, 9],
-      quality: 0.85,
-    });
-    if (!res.canceled && res.assets[0]) {
-      setNewCoverUri(res.assets[0].uri);
+    setPickerActive(true);
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [16, 9],
+        quality: 0.85,
+      });
+      if (!res.canceled && res.assets[0]) {
+        setNewCoverUri(res.assets[0].uri);
+      }
+    } finally {
+      setTimeout(() => setPickerActive(false), 600);
     }
   };
 

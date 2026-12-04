@@ -39,7 +39,7 @@ import { ChatMessage } from '@/types/models';
 export default function ChatDetailScreen() {
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
-  const { user, theme, refreshMe } = useAppStore();
+  const { user, theme, refreshMe, setPickerActive } = useAppStore();
   const palette = useNuvoraTheme(theme);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -124,7 +124,13 @@ export default function ChatDetailScreen() {
 
   const sendMedia = async () => {
     if (!id) return;
-    const pick = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 0.85 });
+    setPickerActive(true);
+    let pick;
+    try {
+      pick = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 0.85 });
+    } finally {
+      setTimeout(() => setPickerActive(false), 600);
+    }
     if (pick.canceled || !pick.assets[0]) return;
     const a = pick.assets[0];
     const isVid = a.type === 'video';
@@ -151,6 +157,7 @@ export default function ChatDetailScreen() {
 
   const sendFile = async () => {
     if (!id) return;
+    setPickerActive(true);
     try {
       const pick = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
       if (pick.canceled || !pick.assets || !pick.assets[0]) return;
@@ -172,6 +179,8 @@ export default function ChatDetailScreen() {
       setMessages((prev) => [...prev, res.message]);
     } catch (err: any) {
       Alert.alert('File Upload Failed', err?.message || 'Unsupported file type.');
+    } finally {
+      setTimeout(() => setPickerActive(false), 600);
     }
   };
 

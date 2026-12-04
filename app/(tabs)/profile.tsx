@@ -20,7 +20,7 @@ import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { PostItem } from '@/types/models';
 
 export default function ProfileScreen() {
-  const { user, theme, refreshMe, triggerOpenStory } = useAppStore();
+  const { user, theme, triggerOpenStory } = useAppStore();
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
@@ -33,11 +33,12 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [viewerImg, setViewerImg] = useState<string | null>(null);
 
+  const username = user?.username ?? null;
   const loadProfile = useCallback(async () => {
-    if (!user?.username) return;
+    if (!username) return;
     setLoading(true);
     try {
-      const res = await apiRequest<any>(`/profile/${encodeURIComponent(user.username)}`);
+      const res = await apiRequest<any>(`/profile/${encodeURIComponent(username)}`);
       setPosts(res.posts || []);
       setPhotos(res.photos || []);
       setReels(res.reels || []);
@@ -46,13 +47,12 @@ export default function ProfileScreen() {
       if (md?.note) setMoodText(md.note);
       else if (md?.mood_label) setMoodText(md.mood_label);
       else setMoodText('Sedang memikirkan...');
-      await refreshMe().catch(() => {});
     } catch {
       // keep existing state
     } finally {
       setLoading(false);
     }
-  }, [user?.username, refreshMe]);
+  }, [username]);
 
   useEffect(() => {
     loadProfile();

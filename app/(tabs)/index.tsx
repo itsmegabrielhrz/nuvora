@@ -33,10 +33,13 @@ interface SelectedMedia {
 }
 
 export default function HomeFeedScreen() {
-  const { user, theme, locale, homeRefreshTick, openStoryTick, refreshMe } = useAppStore();
+  const { user, theme, locale, homeRefreshTick, openStoryTick, refreshMe, setPickerActive } = useAppStore();
+  const userId = user?.id ?? null;
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
   const listRef = useRef<FlatList>(null);
+  const lastRefreshTickRef = useRef(homeRefreshTick);
+  const lastStoryTickRef = useRef(openStoryTick);
 
   const [tab, setTab] = useState<'for_you' | 'friends'>('for_you');
   const [posts, setPosts] = useState<PostItem[]>([]);
@@ -71,7 +74,7 @@ export default function HomeFeedScreen() {
 
   const loadFeed = useCallback(
     async (showLoader = false) => {
-      if (!user) return; // Prevents "Authentication required" popup while redirecting to login
+      if (!userId) return; // Prevents "Authentication required" popup while redirecting to login
       if (showLoader) setLoading(true);
       try {
         const res = await apiRequest<{ posts: PostItem[]; stories: StoryItem[]; daily_prompt?: any }>(`/feed?tab=${tab}&page=1`);
@@ -87,28 +90,30 @@ export default function HomeFeedScreen() {
         setRefreshing(false);
       }
     },
-    [tab, user]
+    [tab, userId]
   );
 
   useEffect(() => {
-    if (user) {
+    if (userId) {
       loadFeed(true);
     }
-  }, [loadFeed, user]);
+  }, [loadFeed, userId]);
 
-  // Auto-refresh & scroll to top when user taps Home tab
+  // Auto-refresh & scroll to top ONLY when user explicitly taps Home tab
   useEffect(() => {
-    if (homeRefreshTick > 0 && user) {
+    if (homeRefreshTick > lastRefreshTickRef.current && userId) {
+      lastRefreshTickRef.current = homeRefreshTick;
       listRef.current?.scrollToOffset({ offset: 0, animated: true });
       setRefreshing(true);
       loadFeed(false);
       refreshMe().catch(() => {});
     }
-  }, [homeRefreshTick, user, loadFeed, refreshMe]);
+  }, [homeRefreshTick, userId, loadFeed, refreshMe]);
 
-  // Auto-open Story Composer when triggered from Profile "+ Tambahkan ke cerita"
+  // Auto-open Story Composer ONLY when triggered from Profile "+ Tambahkan ke cerita"
   useEffect(() => {
-    if (openStoryTick > 0) {
+    if (openStoryTick > lastStoryTickRef.current) {
+      lastStoryTickRef.current = openStoryTick;
       setStoryComposerOpen(true);
     }
   }, [openStoryTick]);
@@ -184,18 +189,23 @@ export default function HomeFeedScreen() {
   };
 
   const pickMedia = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images', 'videos'],
-      allowsMultipleSelection: true,
-      selectionLimit: 4,
-      quality: 0.85,
-    });
-    if (!res.canceled && res.assets.length > 0) {
-      const picked: SelectedMedia[] = res.assets.map((a) => ({
-        uri: a.uri,
-        type: a.type === 'video' ? 'video' : 'image',
-      }));
-      setMediaItems((prev) => [...prev, ...picked].slice(0, 4));
+    setPickerActive(true);
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images', 'videos'],
+        allowsMultipleSelection: true,
+        selectionLimit: 4,
+        quality: 0.85,
+      });
+      if (!res.canceled && res.assets.length > 0) {
+        const picked: SelectedMedia[] = res.assets.map((a) => ({
+          uri: a.uri,
+          type: a.type === 'video' ? 'video' : 'image',
+        }));
+        setMediaItems((prev) => [...prev, ...picked].slice(0, 4));
+      }
+    } finally {
+      setTimeout(() => setPickerActive(false), 600);
     }
   };
 
@@ -250,9 +260,14 @@ export default function HomeFeedScreen() {
   };
 
   const pickStoryMedia = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 0.85 });
-    if (!res.canceled && res.assets[0]) {
-      setStoryMedia({ uri: res.assets[0].uri, type: res.assets[0].type === 'video' ? 'video' : 'image' });
+    setPickerActive(true);
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 0.85 });
+      if (!res.canceled && res.assets[0]) {
+        setStoryMedia({ uri: res.assets[0].uri, type: res.assets[0].type === 'video' ? 'video' : 'image' });
+      }
+    } finally {
+      setTimeout(() => setPickerActive(false), 600);
     }
   };
 

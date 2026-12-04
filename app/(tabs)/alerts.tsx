@@ -9,13 +9,14 @@ import { NotificationItem } from '@/types/models';
 
 export default function AlertsTabScreen() {
   const { user, theme, refreshMe } = useAppStore();
+  const userId = user?.id ?? null;
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     setLoading(true);
     try {
       const res = await apiRequest<{ notifications: NotificationItem[] }>('/notifications');
@@ -23,7 +24,7 @@ export default function AlertsTabScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
     load();

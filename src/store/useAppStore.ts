@@ -14,6 +14,7 @@ interface AppState {
   unreadMessages: number;
   homeRefreshTick: number;
   openStoryTick: number;
+  pickerActive: boolean;
   bootstrap: () => Promise<void>;
   login: (identity: string, password: string) => Promise<void>;
   loginWithGoogle: (idToken: string) => Promise<void>;
@@ -30,6 +31,7 @@ interface AppState {
   setUnreadMessages: (n: number) => void;
   triggerHomeRefresh: () => void;
   triggerOpenStory: () => void;
+  setPickerActive: (active: boolean) => void;
   setTheme: (theme: ThemePreference) => void;
   setLocale: (locale: Locale) => void;
 }
@@ -43,6 +45,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   unreadMessages: 0,
   homeRefreshTick: 0,
   openStoryTick: 0,
+  pickerActive: false,
 
   bootstrap: async () => {
     const token = await getStoredToken();
@@ -170,6 +173,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setUnreadMessages: (n) => set({ unreadMessages: n }),
   triggerHomeRefresh: () => set((s) => ({ homeRefreshTick: s.homeRefreshTick + 1 })),
   triggerOpenStory: () => set((s) => ({ openStoryTick: s.openStoryTick + 1 })),
+  setPickerActive: (pickerActive) => set({ pickerActive }),
   setTheme: (theme) => set({ theme }),
   setLocale: (locale) => set({ locale }),
 }));

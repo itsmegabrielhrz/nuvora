@@ -27,7 +27,8 @@ import { Radius, useNuvoraTheme } from '@/theme/tokens';
 const SCREEN_H = Dimensions.get('window').height - 84;
 
 export default function ReelsScreen() {
-  const { user, theme } = useAppStore();
+  const { user, theme, setPickerActive } = useAppStore();
+  const userId = user?.id ?? null;
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
@@ -92,7 +93,7 @@ export default function ReelsScreen() {
   }, [pauseAllVideos]);
 
   const loadReels = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     setLoading(true);
     try {
       const res = await apiRequest<{ reels: any[] }>('/reels');
@@ -102,7 +103,7 @@ export default function ReelsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
     Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
@@ -116,12 +117,17 @@ export default function ReelsScreen() {
   }).current;
 
   const pickVideo = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['videos'],
-      quality: 0.85,
-    });
-    if (!res.canceled && res.assets[0]) {
-      setVideoUri(res.assets[0].uri);
+    setPickerActive(true);
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['videos'],
+        quality: 0.85,
+      });
+      if (!res.canceled && res.assets[0]) {
+        setVideoUri(res.assets[0].uri);
+      }
+    } finally {
+      setTimeout(() => setPickerActive(false), 600);
     }
   };
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, AppState, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
@@ -43,11 +43,13 @@ function navigateFromLink(router: ReturnType<typeof useRouter>, linkUrl?: string
 
 export default function RootLayout() {
   const { hydrated, user, theme, bootstrap, setUnreadNotifs, setUnreadMessages } = useAppStore();
+  const userId = user?.id ?? null;
   const palette = useNuvoraTheme(theme);
   const segments = useSegments();
   const router = useRouter();
   const lastSeenNotifId = useRef<string | null>(null);
   const lastSeenMsgId = useRef<string | null>(null);
+  const appStateRef = useRef(AppState.currentState);
 
   useEffect(() => {
     bootstrap();
@@ -57,15 +59,33 @@ export default function RootLayout() {
   useEffect(() => {
     if (!hydrated) return;
     const inAuthGroup = segments[0] === '(auth)';
-    if (!user && !inAuthGroup) {
+    if (!userId && !inAuthGroup) {
       router.replace('/(auth)/login');
-    } else if (user && inAuthGroup) {
+    } else if (userId && inAuthGroup) {
       router.replace('/(tabs)');
     }
-    if (user) {
+  }, [hydrated, userId, segments, router]);
+
+  useEffect(() => {
+    if (userId) {
       registerForPushNotificationsAsync().catch(() => {});
     }
-  }, [hydrated, user, segments, router]);
+  }, [userId]);
+
+  // Ensure leaving the app to background and reopening always lands on Home
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const prev = appStateRef.current;
+      appStateRef.current = nextState;
+      if (prev === 'background' && nextState === 'active') {
+        const st = useAppStore.getState();
+        if (st.user && !st.pickerActive) {
+          router.replace('/(tabs)');
+        }
+      }
+    });
+    return () => sub.remove();
+  }, [router]);
 
   // Tap on OS Notification Bar -> Navigate directly to the Post / Chat / Profile / Reel
   useEffect(() => {
@@ -78,7 +98,7 @@ export default function RootLayout() {
 
   // Realtime Notification Polling -> Fires native Android/iOS notification bar banner
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     let active = true;
 
     const poll = async () => {
@@ -132,7 +152,7 @@ export default function RootLayout() {
       active = false;
       clearInterval(timer);
     };
-  }, [user, setUnreadNotifs, setUnreadMessages]);
+  }, [userId, setUnreadNotifs, setUnreadMessages]);
 
   if (!hydrated) {
     return (
