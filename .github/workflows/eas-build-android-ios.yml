@@ -1,0 +1,46 @@
+name: Build Android & iOS via Expo EAS
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Target mobile platform'
+        required: true
+        type: choice
+        default: 'all'
+        options:
+          - android
+          - ios
+          - all
+      profile:
+        description: 'EAS build profile (preview = APK/Simulator, production = Play Store AAB / App Store IPA)'
+        required: true
+        type: choice
+        default: 'preview'
+        options:
+          - preview
+          - production
+
+jobs:
+  eas-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Expo & EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Trigger EAS Cloud Build
+        run: eas build --platform ${{ inputs.platform }} --profile ${{ inputs.profile }} --non-interactive --no-wait
