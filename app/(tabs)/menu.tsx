@@ -20,6 +20,7 @@ import {
   Sun,
 } from 'lucide-react-native';
 import { Avatar } from '@/components/Avatar';
+import { StyledName } from '@/components/StyledName';
 import { SwipeTabView } from '@/components/SwipeTabView';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
@@ -45,6 +46,7 @@ export default function MenuHubScreen() {
     { label: 'Privacy Center', desc: 'Tutup teman & privasi DM', Icon: Shield, route: '/privacy', badge: 0 },
     { label: 'NUVORA Plus', desc: 'Paket & benefit', Icon: Crown, route: '/subscription', badge: 0 },
     { label: 'Settings', desc: 'Tema, bahasa & update', Icon: Settings, route: '/settings', badge: 0 },
+    ...(user.admin_role ? [{ label: 'Admin Panel', desc: 'Kelola user, laporan & sistem', Icon: Shield, route: '/admin', badge: 0 }] : []),
   ];
 
   return (
@@ -58,7 +60,15 @@ export default function MenuHubScreen() {
           <Avatar uri={user.avatar_url} name={user.display_name} size={52} />
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>{user.display_name}</Text>
+              <StyledName
+                name={user.display_name}
+                nameColor={user.name_color}
+                nameGradient={user.name_gradient}
+                nameFont={user.name_font}
+                fallbackColor={palette.text}
+                fontSize={16}
+                fontWeight="800"
+              />
               {Boolean(user.is_verified) && <BadgeCheck size={16} color={palette.mint} />}
             </View>
             <Text style={{ color: palette.muted, fontSize: 13 }}>@{user.username} · Lihat Profil &amp; Level {user.level}</Text>

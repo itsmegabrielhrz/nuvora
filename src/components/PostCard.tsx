@@ -23,6 +23,7 @@ import {
 import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/ReactionBadge';
+import { StyledName } from '@/components/StyledName';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, ThemePalette } from '@/theme/tokens';
 import { PostItem, PostPoll } from '@/types/models';
@@ -203,9 +204,15 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
           <Avatar uri={post.avatar_url} name={post.display_name} size={40} />
           <View style={styles.headerText}>
             <View style={styles.nameRow}>
-              <Text style={[styles.displayName, { color: palette.text }]} numberOfLines={1}>
-                {post.display_name}
-              </Text>
+              <StyledName
+                name={post.display_name}
+                nameColor={post.name_color}
+                nameGradient={post.name_gradient}
+                nameFont={post.name_font}
+                fallbackColor={palette.text}
+                fontSize={15}
+                fontWeight="700"
+              />
               {Boolean(post.is_verified) && <BadgeCheck size={15} color={palette.mint} />}
               {localPinned && (
                 <View style={[styles.pinBadge, { backgroundColor: palette.violetSoft }]}>
@@ -495,6 +502,7 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
               value={editText}
               onChangeText={setEditText}
               multiline
+              blurOnSubmit={false}
               placeholder="Tulis isi postingan..."
               placeholderTextColor={palette.muted}
               style={[styles.editInput, { backgroundColor: palette.elevated, color: palette.text }]}

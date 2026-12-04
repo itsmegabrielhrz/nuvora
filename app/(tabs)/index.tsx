@@ -453,6 +453,7 @@ export default function HomeFeedScreen() {
               value={content}
               onChangeText={setContent}
               multiline
+              blurOnSubmit={false}
               placeholder={t(locale, 'composePlaceholder')}
               placeholderTextColor={palette.muted}
               style={{ color: palette.text, fontSize: 17, minHeight: 96, textAlignVertical: 'top' }}
@@ -603,13 +604,15 @@ export default function HomeFeedScreen() {
 
             {/* Reply to Story -> Direct Message */}
             {activeStory && activeStory.author_id !== user.id && (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 12 }}>
                 <TextInput
                   value={storyReplyText}
                   onChangeText={setStoryReplyText}
+                  multiline
+                  blurOnSubmit={false}
                   placeholder="Balas cerita (masuk ke Pesan)..."
                   placeholderTextColor="#9CA3AF"
-                  style={{ flex: 1, backgroundColor: '#242838', color: '#FFF', borderRadius: 99, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14 }}
+                  style={{ flex: 1, backgroundColor: '#242838', color: '#FFF', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, maxHeight: 96, textAlignVertical: 'top' }}
                 />
                 <Pressable
                   onPress={replyToStory}

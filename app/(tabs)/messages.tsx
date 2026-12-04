@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Trash2 } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
+import { StyledName } from '@/components/StyledName';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { ConversationItem } from '@/types/models';
@@ -104,7 +105,15 @@ export default function MessagesScreen() {
             >
               <Avatar uri={item.peer?.avatar_url} name={item.display_title} size={44} />
               <View style={{ flex: 1 }}>
-                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 15 }}>{item.display_title}</Text>
+                <StyledName
+                  name={item.display_title}
+                  nameColor={(item.peer as any)?.name_color}
+                  nameGradient={(item.peer as any)?.name_gradient}
+                  nameFont={(item.peer as any)?.name_font}
+                  fallbackColor={palette.text}
+                  fontSize={15}
+                  fontWeight="700"
+                />
                 <Text style={{ color: palette.muted, fontSize: 13, marginTop: 2 }} numberOfLines={1}>
                   {item.last_body || 'Tap to start messaging'}
                 </Text>

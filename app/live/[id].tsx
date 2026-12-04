@@ -349,13 +349,15 @@ export default function LiveRoomScreen() {
           )}
         />
 
-        <View style={[styles.chatBar, { backgroundColor: palette.surface, borderTopColor: palette.border }]}>
+        <View style={[styles.chatBar, { backgroundColor: palette.surface, borderTopColor: palette.border, alignItems: 'flex-end' }]}>
           <TextInput
             value={chatText}
             onChangeText={setChatText}
+            multiline
+            blurOnSubmit={false}
             placeholder="Kirim komentar live..."
             placeholderTextColor={palette.muted}
-            style={[styles.chatInput, { backgroundColor: palette.elevated, color: palette.text }]}
+            style={[styles.chatInput, { backgroundColor: palette.elevated, color: palette.text, borderRadius: 18, maxHeight: 96, textAlignVertical: 'top' }]}
           />
           <Pressable onPress={() => sendChatMsg('chat')} style={[styles.circleBtn, { backgroundColor: palette.violet }]}>
             <Send size={16} color="#FFF" />

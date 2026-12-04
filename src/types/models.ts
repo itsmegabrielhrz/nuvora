@@ -10,6 +10,11 @@ export interface UserProfile {
   location: string | null;
   is_verified: number | boolean;
   accent_color: string;
+  name_color?: string | null;
+  name_gradient?: string | null;
+  name_font?: string | null;
+  admin_role?: string | null;
+  subscription_tier?: 'free' | 'plus' | 'creator' | string;
   layout_preset: 'classic' | 'showcase' | 'minimal' | 'creator';
   followers_count: number;
   following_count: number;
@@ -48,6 +53,9 @@ export interface PostItem {
   display_name: string;
   avatar_url: string | null;
   is_verified: number | boolean;
+  name_color?: string | null;
+  name_gradient?: string | null;
+  name_font?: string | null;
   is_spotlight?: number | boolean;
   is_pinned?: number | boolean;
   is_muted_notif?: number | boolean;
@@ -89,7 +97,11 @@ export interface CommentItem {
   display_name: string;
   avatar_url: string | null;
   is_verified?: number | boolean;
+  name_color?: string | null;
+  name_gradient?: string | null;
+  name_font?: string | null;
   content: string;
+  media_url?: string | null;
   created_at: string;
 }
 

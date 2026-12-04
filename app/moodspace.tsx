@@ -65,9 +65,11 @@ export default function MoodSpaceScreen() {
         <TextInput
           value={note}
           onChangeText={setNote}
+          multiline
+          blurOnSubmit={false}
           placeholder="Optional note..."
           placeholderTextColor={palette.muted}
-          style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]}
+          style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, minHeight: 72, textAlignVertical: 'top' }]}
         />
         <Pressable onPress={shareMood} style={[styles.btn, { backgroundColor: palette.violet }]}>
           <Text style={{ color: '#FFF', fontWeight: '700' }}>Share Mood</Text>

@@ -192,6 +192,7 @@ export default function RootLayout() {
         <Stack.Screen name="time-capsule" options={{ title: 'Time Capsule' }} />
         <Stack.Screen name="live" options={{ title: 'NUVORA Live Studio' }} />
         <Stack.Screen name="live/[id]" options={{ title: 'Live Stream', headerShown: false }} />
+        <Stack.Screen name="admin" options={{ title: 'Admin Panel' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       </Stack>
     </SafeAreaProvider>

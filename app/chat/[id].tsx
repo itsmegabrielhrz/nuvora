@@ -32,6 +32,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl } from '@/api/client';
+import { StyledName } from '@/components/StyledName';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { ChatMessage } from '@/types/models';
@@ -388,9 +389,20 @@ export default function ChatDetailScreen() {
               ) : null}
 
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 6 }}>
-                <Text style={{ color: mine ? 'rgba(255,255,255,0.75)' : palette.muted, fontSize: 11 }}>
-                  {item.display_name}{!isDel && item.is_edited ? ' · (edited)' : ''}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <StyledName
+                    name={item.display_name}
+                    nameColor={item.name_color}
+                    nameGradient={item.name_gradient}
+                    nameFont={item.name_font}
+                    fallbackColor={mine ? 'rgba(255,255,255,0.85)' : palette.muted}
+                    fontSize={11}
+                    fontWeight="700"
+                  />
+                  {!isDel && item.is_edited ? (
+                    <Text style={{ color: mine ? 'rgba(255,255,255,0.75)' : palette.muted, fontSize: 11 }}>· (edited)</Text>
+                  ) : null}
+                </View>
                 {!isDel && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Pressable onPress={() => { setEditingMsg(null); setReplyTo(item); }}>
@@ -456,9 +468,11 @@ export default function ChatDetailScreen() {
           <TextInput
             value={body}
             onChangeText={onTextChange}
+            multiline
+            blurOnSubmit={false}
             placeholder={editingMsg ? 'Edit pesan...' : 'Tulis pesan...'}
             placeholderTextColor={palette.muted}
-            style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]}
+            style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, maxHeight: 110, textAlignVertical: 'top' }]}
           />
           {body.trim().length > 0 || editingMsg ? (
             <Pressable onPress={sendTextOrEdit} style={[styles.iconBtn, { backgroundColor: palette.violet }]}>
@@ -493,8 +507,8 @@ const styles = StyleSheet.create({
   voicePlayer: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.24)', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, marginBottom: 6 },
   fileChip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.24)', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10, marginBottom: 6 },
   ctxBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderLeftWidth: 3, borderLeftColor: '#8067EB' },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8, borderTopWidth: 1 },
-  input: { flex: 1, borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 9, fontSize: 15 },
+  bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, borderTopWidth: 1 },
+  input: { flex: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: 15, maxHeight: 110 },
   iconBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   lightbox: { flex: 1, backgroundColor: 'rgba(4,6,12,0.95)', alignItems: 'center', justifyContent: 'center' },
   lightboxClose: { position: 'absolute', top: 48, right: 20, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 10 },

@@ -2,7 +2,7 @@
   "expo": {
     "name": "NUVORA",
     "slug": "nuvora",
-    "version": "1.7.0",
+    "version": "1.8.1",
     "jsEngine": "hermes",
     "orientation": "portrait",
     "scheme": "nuvora",
@@ -27,7 +27,7 @@
     },
     "android": {
       "package": "dev.mierunai.nuvora",
-      "versionCode": 10700,
+      "versionCode": 10801,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#11131B"

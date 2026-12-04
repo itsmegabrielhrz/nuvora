@@ -15,6 +15,7 @@ import { BadgeCheck, Camera, Film, Pencil, Plus, Sparkles, X } from 'lucide-reac
 import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
+import { StyledName } from '@/components/StyledName';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { PostItem } from '@/types/models';
@@ -161,7 +162,15 @@ export default function ProfileScreen() {
         {/* Centered Name + Verified + Friends Count */}
         <View style={styles.nameCenter}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={[styles.displayName, { color: palette.text }]}>{user.display_name}</Text>
+            <StyledName
+              name={user.display_name}
+              nameColor={user.name_color}
+              nameGradient={user.name_gradient}
+              nameFont={user.name_font}
+              fallbackColor={palette.text}
+              fontSize={23}
+              fontWeight="800"
+            />
             {Boolean(user.is_verified) && <BadgeCheck size={20} color={palette.mint} />}
           </View>
           <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 14, marginTop: 3 }}>

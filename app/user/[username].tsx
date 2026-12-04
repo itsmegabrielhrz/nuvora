@@ -15,6 +15,7 @@ import { BadgeCheck, Film, MessageCircle, UserPlus, X } from 'lucide-react-nativ
 import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
+import { StyledName } from '@/components/StyledName';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { PostItem } from '@/types/models';
@@ -148,7 +149,15 @@ export default function UserProfileScreen() {
 
         <View style={{ alignItems: 'center', marginTop: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={{ color: palette.text, fontSize: 22, fontWeight: '800' }}>{p.display_name}</Text>
+            <StyledName
+              name={p.display_name}
+              nameColor={p.name_color}
+              nameGradient={p.name_gradient}
+              nameFont={p.name_font}
+              fallbackColor={palette.text}
+              fontSize={22}
+              fontWeight="800"
+            />
             {Boolean(p.is_verified) && <BadgeCheck size={19} color={palette.mint} />}
           </View>
           <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 13, marginTop: 3 }}>
