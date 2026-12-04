@@ -19,7 +19,7 @@ on:
         required: false
         default: ''
       target_abi:
-        description: 'Arsitektur CPU APK (arm64-v8a paling ringan ~20-28MB untuk 99% HP Android modern)'
+        description: 'Arsitektur CPU APK (arm64-v8a paling ringan ~16-24MB untuk 99% HP Android modern)'
         required: false
         type: choice
         default: 'arm64-v8a'
@@ -28,9 +28,9 @@ on:
           - 'arm64-v8a,armeabi-v7a'
           - 'all'
       release_version:
-        description: 'Publikasikan ke GitHub Release? Isi nomor versi (mis. 1.7.0), kosongkan jika hanya build biasa'
+        description: 'Publikasikan ke GitHub Release? Isi nomor versi (mis. 1.8.1), kosongkan jika hanya build biasa'
         required: false
-        default: '1.7.0'
+        default: '1.8.1'
 
 permissions:
   contents: write
@@ -42,10 +42,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Setup Java 17 (Android Gradle)
         uses: actions/setup-java@v4
@@ -105,7 +105,7 @@ jobs:
             cfg.expo.version = process.env.BUILD_VERSION;
             cfg.expo.jsEngine = 'hermes';
             cfg.expo.android = cfg.expo.android || {};
-            cfg.expo.android.versionCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 10700;
+            cfg.expo.android.versionCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 10801;
             cfg.expo.extra = cfg.expo.extra || {};
             cfg.expo.extra.apiUrl = process.env.BUILD_API_URL;
             cfg.expo.extra.updateUrl = process.env.BUILD_UPDATE_URL;
@@ -129,14 +129,14 @@ jobs:
           EXPO_PUBLIC_GOOGLE_CLIENT_ID: ${{ inputs.google_web_client_id }}
         run: npx expo prebuild --platform android --non-interactive --clean
 
-      - name: Optimize Android APK Size (R8 Minify, ShrinkResources, Compressed Native Libs, Target ABI)
+      - name: Optimize Android APK Size & Enable Native Animated GIF (R8 Full Mode, resConfigs, Fresco GIF)
         env:
           TARGET_ABI: ${{ steps.meta.outputs.target_abi }}
         run: |
           node -e "
             const fs = require('fs');
 
-            // 1. Optimize android/gradle.properties
+            // 1. Optimize android/gradle.properties (R8 Full Mode + ShrinkResources + Compressed Native Libs + 4GB Heap)
             const gpPath = 'android/gradle.properties';
             let gp = fs.readFileSync(gpPath, 'utf8');
             const setProp = (key, val) => {
@@ -151,16 +151,41 @@ jobs:
             setProp('android.enableProguardInReleaseBuilds', 'true');
             setProp('android.enableMinifyInReleaseBuilds', 'true');
             setProp('android.enableShrinkResourcesInReleaseBuilds', 'true');
+            setProp('android.enableR8.fullMode', 'true');
             setProp('android.enablePngCrunchInReleaseBuilds', 'true');
             setProp('expo.useLegacyPackaging', 'true');
             fs.writeFileSync(gpPath, gp);
 
-            // 2. Ensure compressed jniLibs packaging & disable unused Play dependency metadata block
+            // 2. Patch android/app/build.gradle: resConfigs, compressed jniLibs, strip META-INF bloat, disable dependenciesInfo, add Fresco animated-gif
             const bgPath = 'android/app/build.gradle';
             let bg = fs.readFileSync(bgPath, 'utf8');
+
+            // Strip 70+ unused AndroidX/ExoPlayer locale folders (keep English + Indonesian)
+            if (!bg.includes('resConfigs')) {
+              bg = bg.replace(/defaultConfig\s*\{/, 'defaultConfig {\n        resConfigs \"en\", \"id\"');
+            }
+
             let inject = '';
             if (!bg.includes('useLegacyPackaging')) {
-              inject += '\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }';
+              inject += [
+                '',
+                '    packagingOptions {',
+                '        jniLibs {',
+                '            useLegacyPackaging = true',
+                '        }',
+                '        resources {',
+                '            excludes += [',
+                '                \"META-INF/DEPENDENCIES\",',
+                '                \"META-INF/LICENSE*\",',
+                '                \"META-INF/NOTICE*\",',
+                '                \"META-INF/*.kotlin_module\",',
+                '                \"META-INF/*.version\",',
+                '                \"DebugProbesKt.bin\",',
+                '                \"kotlin/**\"',
+                '            ]',
+                '        }',
+                '    }'
+              ].join('\n');
             }
             if (!bg.includes('dependenciesInfo')) {
               inject += '\n    dependenciesInfo {\n        includeInApk = false\n        includeInBundle = false\n    }';
@@ -168,16 +193,25 @@ jobs:
             if (inject) {
               bg = bg.replace(/android\s*\{/, 'android {' + inject);
             }
+
+            // Enable native Android Animated GIF playback in React Native <Image> via Fresco
+            if (!bg.includes('com.facebook.fresco:animated-gif')) {
+              bg = bg.replace(/dependencies\s*\{/, 'dependencies {\n    implementation(\"com.facebook.fresco:animated-gif:3.2.0\")');
+            }
             fs.writeFileSync(bgPath, bg);
 
-            // 3. Safe ProGuard/R8 keep rules for Expo SDK 52 + Camera + AV + React Native
+            // 3. Safe ProGuard/R8 Full Mode keep rules for Expo SDK 52 + Fresco GIF + SVG + Camera + AV
             const pgPath = 'android/app/proguard-rules.pro';
             const rules = [
               '',
-              '# NUVORA Safe R8 Keep Rules (Expo SDK 52)',
+              '# NUVORA Safe R8 Full Mode Keep Rules (Expo SDK 52 + Fresco Animated GIF + SVG)',
               '-keep class expo.modules.** { *; }',
               '-keep class com.facebook.react.** { *; }',
               '-keep class com.facebook.hermes.** { *; }',
+              '-keep class com.facebook.fresco.** { *; }',
+              '-keep class com.facebook.imagepipeline.** { *; }',
+              '-keep class com.facebook.animated.** { *; }',
+              '-keep class com.horcrux.svg.** { *; }',
               '-keep class com.swmansion.** { *; }',
               '-keep class androidx.camera.** { *; }',
               '-keep class com.google.android.exoplayer2.** { *; }',
@@ -186,14 +220,15 @@ jobs:
               '-dontwarn okio.**',
               '-dontwarn expo.modules.**',
               '-dontwarn com.facebook.**',
+              '-dontwarn com.horcrux.svg.**',
               ''
             ].join('\n');
             fs.appendFileSync(pgPath, rules);
           "
           echo "=== Optimized gradle.properties ==="
-          grep -E "reactNativeArchitectures|Minify|ShrinkResources|PngCrunch|LegacyPackaging" android/gradle.properties || true
+          grep -E "reactNativeArchitectures|Minify|ShrinkResources|R8|PngCrunch|LegacyPackaging" android/gradle.properties || true
 
-      - name: Build Lightweight Android Release APK
+      - name: Build Ultra-Lightweight Android Release APK
         working-directory: android
         env:
           EXPO_PUBLIC_API_URL: ${{ steps.meta.outputs.api_url }}
@@ -225,12 +260,13 @@ jobs:
           make_latest: true
           body: |
             <!-- version_code: ${{ steps.meta.outputs.version_code }} -->
-            ### NUVORA v${{ steps.meta.outputs.version }} (Lightweight Android Native APK)
-            - Optimasi ukuran APK ~65-75% lebih ringan (R8 Minify, ShrinkResources, compressed native libs, arm64-v8a, hapus font ikon tak terpakai)
-            - Profile Accent Color & Layout Preset (Classic / Showcase / Minimal / Creator) kini langsung aktif di halaman Profil
-            - Fitur Balas Komentar berantai (threaded replies) + Badge Verified
-            - Fitur Hapus Chat & Hapus Semua Chat di Pesan
-            - Perbaikan bug refresh Home/Reels & otomatis masuk Home saat kembali membuka aplikasi
+            ### NUVORA v${{ steps.meta.outputs.version }} (Ultra-Lightweight Native Android APK)
+            - Perbaikan Reels: tap sekali untuk Jeda/Putar (Stop/Play), double tap untuk Like, dan menu titik 3 terpadu (Edit, Ubah Visibilitas, Arsip, Hapus)
+            - Admin Panel langsung di dalam aplikasi APK (Overview, Users, Reports, System)
+            - Dukungan Foto Profil & Cover GIF animasi penuh (Fresco animated-gif + upload tanpa crop)
+            - Display Name Style Studio untuk NUVORA Plus & Creator Pro (edit warna, 6 style font & 8 gradient mewah yang tampil di feed, komentar, reels, profil, dan chat)
+            - Ukuran APK makin ramping (R8 Full Mode, resConfigs en/id, strip META-INF/kotlin bloat, compressed jniLibs, arm64-v8a)
+            - Perbaikan build iOS Expo EAS (Node.js 22 + packager npm)
           files: |
             release-out/${{ steps.meta.outputs.apk_name }}
 
