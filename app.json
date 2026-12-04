@@ -80,7 +80,8 @@
       ]
     ],
     "experiments": {
-      "typedRoutes": true
+      "typedRoutes": true,
+      "tsconfigPaths": true
     },
     "extra": {
       "apiUrl": "https://mierunai.dev/api/v1"
