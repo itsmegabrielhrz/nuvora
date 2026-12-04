@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ResizeMode, Video } from 'expo-av';
-import { BadgeCheck, Bookmark, MessageCircle, Repeat2, ThumbsUp } from 'lucide-react-native';
+import { BadgeCheck, Bookmark, MessageCircle, Pencil, Repeat2, ThumbsUp, X } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/ReactionBadge';
+import { useAppStore } from '@/store/useAppStore';
 import { Radius, ThemePalette } from '@/theme/tokens';
 import { PostItem, PostPoll } from '@/types/models';
 
@@ -16,12 +17,27 @@ interface PostCardProps {
   onRepost?: (postId: string) => void;
   onOpen: (postId: string) => void;
   onOpenProfile?: (username: string) => void;
+  onEdited?: (postId: string, content: string, visibility: 'public' | 'friends' | 'private') => void;
 }
 
-export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen, onOpenProfile }: PostCardProps) {
+export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen, onOpenProfile, onEdited }: PostCardProps) {
+  const { user } = useAppStore();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [localPoll, setLocalPoll] = useState<PostPoll | null>(post.poll || null);
+  const [localContent, setLocalContent] = useState(post.content);
+  const [localVis, setLocalVis] = useState<'public' | 'friends' | 'private'>(post.visibility);
+  const [wasEdited, setWasEdited] = useState(Boolean(post.updated_at && post.updated_at !== post.created_at));
 
+  // Edit Post Modal
+  const [editOpen, setEditOpen] = useState(false);
+  const [editText, setEditText] = useState(post.content);
+  const [editVis, setEditVis] = useState<'public' | 'friends' | 'private'>(post.visibility);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Full-Screen Image Lightbox
+  const [viewerImg, setViewerImg] = useState<string | null>(null);
+
+  const isOwner = Boolean(user && user.id === post.author_id);
   const activeObj = REACTION_LIST.find((r) => r.key === post.user_reaction);
 
   const handleVote = async (pollId: string, optionId: string) => {
@@ -36,30 +52,70 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
     } catch {}
   };
 
+  const saveEdit = async () => {
+    if (!editText.trim() && (!post.media || post.media.length === 0)) {
+      Alert.alert('Empty Post', 'Post content cannot be empty.');
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await apiRequest(`/posts/${post.id}/edit`, {
+        method: 'POST',
+        body: { content: editText.trim(), visibility: editVis },
+      });
+      setLocalContent(editText.trim());
+      setLocalVis(editVis);
+      setWasEdited(true);
+      setEditOpen(false);
+      onEdited?.(post.id, editText.trim(), editVis);
+    } catch (err: any) {
+      Alert.alert('Edit Failed', err?.message || 'Unable to edit post.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   return (
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-      <Pressable
-        onPress={() => (onOpenProfile ? onOpenProfile(post.username) : onOpen(post.id))}
-        style={styles.header}
-      >
-        <Avatar uri={post.avatar_url} name={post.display_name} size={40} />
-        <View style={styles.headerText}>
-          <View style={styles.nameRow}>
-            <Text style={[styles.displayName, { color: palette.text }]} numberOfLines={1}>
-              {post.display_name}
+      <View style={styles.headerRow}>
+        <Pressable
+          onPress={() => (onOpenProfile ? onOpenProfile(post.username) : onOpen(post.id))}
+          style={styles.header}
+        >
+          <Avatar uri={post.avatar_url} name={post.display_name} size={40} />
+          <View style={styles.headerText}>
+            <View style={styles.nameRow}>
+              <Text style={[styles.displayName, { color: palette.text }]} numberOfLines={1}>
+                {post.display_name}
+              </Text>
+              {Boolean(post.is_verified) && <BadgeCheck size={15} color={palette.mint} />}
+            </View>
+            <Text style={[styles.meta, { color: palette.muted }]} numberOfLines={1}>
+              @{post.username} · {localVis}
+              {wasEdited ? ' · Edited' : ''}
+              {post.community_name ? ` · ${post.community_name}` : ''}
             </Text>
-            {Boolean(post.is_verified) && <BadgeCheck size={15} color={palette.mint} />}
           </View>
-          <Text style={[styles.meta, { color: palette.muted }]} numberOfLines={1}>
-            @{post.username} · {post.visibility}
-            {post.community_name ? ` · ${post.community_name}` : ''}
-          </Text>
-        </View>
-      </Pressable>
+        </Pressable>
 
-      {post.content.trim().length > 0 && (
+        {isOwner && (
+          <Pressable
+            onPress={() => {
+              setEditText(localContent);
+              setEditVis(localVis);
+              setEditOpen(true);
+            }}
+            style={styles.editIconBtn}
+            accessibilityLabel="Edit post"
+          >
+            <Pencil size={16} color={palette.muted} />
+          </Pressable>
+        )}
+      </View>
+
+      {localContent.trim().length > 0 && (
         <Pressable onPress={() => onOpen(post.id)}>
-          <Text style={[styles.content, { color: palette.text }]}>{post.content}</Text>
+          <Text style={[styles.content, { color: palette.text }]}>{localContent}</Text>
         </Pressable>
       )}
 
@@ -102,7 +158,9 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
                 />
               </View>
             ) : (
-              <Image key={m.id} source={{ uri: mediaUrl }} style={styles.mediaImg} resizeMode="cover" />
+              <Pressable key={m.id} onPress={() => setViewerImg(mediaUrl)}>
+                <Image source={{ uri: mediaUrl }} style={styles.mediaImg} resizeMode="cover" />
+              </Pressable>
             );
           })}
         </View>
@@ -166,17 +224,79 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
           </Pressable>
         </View>
       </View>
+
+      {/* Edit Post Modal */}
+      <Modal visible={editOpen} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalSheet, { backgroundColor: palette.surface }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Edit Postingan</Text>
+              <Pressable onPress={() => setEditOpen(false)}>
+                <X size={22} color={palette.muted} />
+              </Pressable>
+            </View>
+            <TextInput
+              value={editText}
+              onChangeText={setEditText}
+              multiline
+              placeholder="Tulis isi postingan..."
+              placeholderTextColor={palette.muted}
+              style={[styles.editInput, { backgroundColor: palette.elevated, color: palette.text }]}
+            />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              {(['public', 'friends', 'private'] as const).map((v) => (
+                <Pressable
+                  key={v}
+                  onPress={() => setEditVis(v)}
+                  style={[
+                    styles.visChip,
+                    {
+                      backgroundColor: editVis === v ? palette.violetSoft : palette.elevated,
+                      borderColor: editVis === v ? palette.violet : palette.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: editVis === v ? palette.violet : palette.muted, fontWeight: '700', fontSize: 12 }}>
+                    {v.toUpperCase()}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Pressable
+              onPress={saveEdit}
+              disabled={savingEdit}
+              style={[styles.saveBtn, { backgroundColor: palette.violet, opacity: savingEdit ? 0.6 : 1 }]}
+            >
+              <Text style={{ color: '#FFF', fontWeight: '700' }}>{savingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Full-Screen Image Viewer */}
+      <Modal visible={Boolean(viewerImg)} animationType="fade" transparent>
+        <View style={styles.lightbox}>
+          <Pressable onPress={() => setViewerImg(null)} style={styles.lightboxClose}>
+            <X size={24} color="#FFF" />
+          </Pressable>
+          {viewerImg ? (
+            <Image source={{ uri: viewerImg }} style={{ width: '96%', height: '82%' }} resizeMode="contain" />
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: { borderRadius: Radius.lg, borderWidth: 1, padding: 15, marginBottom: 12 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   headerText: { flex: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   displayName: { fontWeight: '700', fontSize: 15 },
   meta: { fontSize: 12, marginTop: 1 },
+  editIconBtn: { padding: 8, borderRadius: 99 },
   content: { fontSize: 15, lineHeight: 22, marginTop: 11 },
   pollBox: { marginTop: 10, padding: 12, borderRadius: Radius.md, borderWidth: 1 },
   pollOpt: {
@@ -229,4 +349,11 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
   },
   count: { fontSize: 12, fontWeight: '700' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(10,12,20,0.75)', justifyContent: 'flex-end' },
+  modalSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
+  editInput: { borderRadius: Radius.md, padding: 12, minHeight: 100, fontSize: 15, textAlignVertical: 'top' },
+  visChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: Radius.pill, borderWidth: 1 },
+  saveBtn: { marginTop: 16, borderRadius: Radius.pill, paddingVertical: 13, alignItems: 'center' },
+  lightbox: { flex: 1, backgroundColor: 'rgba(4,6,12,0.95)', alignItems: 'center', justifyContent: 'center' },
+  lightboxClose: { position: 'absolute', top: 48, right: 20, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
 });

@@ -14,6 +14,7 @@ import {
   LogOut,
   MessageCircle,
   Palette,
+  Radio,
   Settings,
   Shield,
   Sun,
@@ -31,6 +32,7 @@ export default function MenuHubScreen() {
   if (!user) return null;
 
   const gridShortcuts = [
+    { label: 'Live Studio', desc: 'Live Kamera & Game', Icon: Radio, route: '/live', badge: 0 },
     { label: 'Groups', desc: 'Grup publik & privat', Icon: Layers, route: '/(tabs)/communities', badge: 0 },
     { label: 'Explore', desc: 'Cari orang & tren', Icon: Compass, route: '/(tabs)/explore', badge: 0 },
     { label: 'Alerts', desc: 'Notifikasi aktivitas', Icon: Bell, route: '/(tabs)/alerts', badge: unreadNotifs },

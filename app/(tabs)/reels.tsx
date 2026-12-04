@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
+  AppState,
   Dimensions,
   FlatList,
   Modal,
@@ -12,10 +14,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Audio, ResizeMode, Video } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
-import { Film, Heart, MessageCircle, Plus, Send, Share2, X } from 'lucide-react-native';
+import { Film, Heart, MessageCircle, Plus, Send, Share2, Trash2, Volume2, VolumeX, X } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { SwipeTabView } from '@/components/SwipeTabView';
@@ -32,6 +34,18 @@ export default function ReelsScreen() {
   const [reels, setReels] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [isFocused, setIsFocused] = useState(false);
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  const [muted, setMuted] = useState(false);
+
+  // Explicit Video refs so leaving Reels tab ALWAYS pauses audio immediately
+  const videoRefs = useRef<Record<string, Video | null>>({});
+
+  // Double-tap heart pop state
+  const lastTapRef = useRef<number>(0);
+  const singleTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [heartReelId, setHeartReelId] = useState<string | null>(null);
+  const heartScale = useRef(new Animated.Value(0)).current;
 
   // Upload Reel Modal with Preview & Progress Bar
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -44,6 +58,38 @@ export default function ReelsScreen() {
   const [commentReelId, setCommentReelId] = useState<string | null>(null);
   const [reelComments, setReelComments] = useState<any[]>([]);
   const [commentText, setCommentText] = useState('');
+
+  const pauseAllVideos = useCallback(() => {
+    Object.values(videoRefs.current).forEach((v) => {
+      if (v) {
+        v.pauseAsync().catch(() => {});
+      }
+    });
+  }, []);
+
+  // Strict focus lifecycle: stop audio whenever user switches tab, pushes screen, or leaves Reels
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => {
+        setIsFocused(false);
+        pauseAllVideos();
+      };
+    }, [pauseAllVideos])
+  );
+
+  // Strict AppState lifecycle: stop audio when app goes to background
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      const active = state === 'active';
+      setAppActive(active);
+      if (!active) pauseAllVideos();
+    });
+    return () => {
+      sub.remove();
+      pauseAllVideos();
+    };
+  }, [pauseAllVideos]);
 
   const loadReels = useCallback(async () => {
     if (!user) return;
@@ -112,6 +158,57 @@ export default function ReelsScreen() {
     } catch {}
   };
 
+  const deleteReel = (id: string) => {
+    Alert.alert('Hapus Video Reel', 'Hapus video reel ini secara permanen?', [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            if (videoRefs.current[id]) {
+              await videoRefs.current[id]?.pauseAsync().catch(() => {});
+            }
+            await apiRequest(`/reels/${id}/delete`, { method: 'POST' });
+            setReels((prev) => prev.filter((r) => r.id !== id));
+            Alert.alert('Berhasil', 'Video reel berhasil dihapus.');
+          } catch (err: any) {
+            Alert.alert('Gagal', err?.message || 'Tidak bisa menghapus reel.');
+          }
+        },
+      },
+    ]);
+  };
+
+  const popHeart = (id: string) => {
+    setHeartReelId(id);
+    heartScale.setValue(0.2);
+    Animated.sequence([
+      Animated.spring(heartScale, { toValue: 1.25, friction: 4, useNativeDriver: true }),
+      Animated.timing(heartScale, { toValue: 0, duration: 280, delay: 240, useNativeDriver: true }),
+    ]).start(() => setHeartReelId(null));
+  };
+
+  const handleVideoTap = (item: any) => {
+    const now = Date.now();
+    if (now - lastTapRef.current < 300) {
+      if (singleTapTimer.current) {
+        clearTimeout(singleTapTimer.current);
+        singleTapTimer.current = null;
+      }
+      lastTapRef.current = 0;
+      popHeart(item.id);
+      if (!item.is_liked) {
+        toggleLike(item.id);
+      }
+    } else {
+      lastTapRef.current = now;
+      singleTapTimer.current = setTimeout(() => {
+        setMuted((m) => !m);
+      }, 310);
+    }
+  };
+
   const openComments = async (id: string) => {
     setCommentReelId(id);
     try {
@@ -135,16 +232,23 @@ export default function ReelsScreen() {
     } catch {}
   };
 
+  const canPlayAudio = isFocused && appActive && !uploadOpen;
+
   return (
     <SwipeTabView currentIndex={1}>
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       {/* Top Overlay Header */}
       <View style={styles.topHeader}>
         <Text style={styles.topTitle}>NUVORA Reels</Text>
-        <Pressable onPress={() => setUploadOpen(true)} style={[styles.uploadPill, { backgroundColor: palette.violet }]}>
-          <Plus size={16} color="#FFF" />
-          <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 13 }}>Upload</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pressable onPress={() => setMuted((m) => !m)} style={styles.muteBtn}>
+            {muted ? <VolumeX size={18} color="#FFF" /> : <Volume2 size={18} color="#FFF" />}
+          </Pressable>
+          <Pressable onPress={() => setUploadOpen(true)} style={[styles.uploadPill, { backgroundColor: palette.violet }]}>
+            <Plus size={16} color="#FFF" />
+            <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 13 }}>Upload</Text>
+          </Pressable>
+        </View>
       </View>
 
       {loading ? (
@@ -174,52 +278,74 @@ export default function ReelsScreen() {
           viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
           renderItem={({ item, index }) => {
             const vidUrl = resolveMediaUrl(item.video_url);
+            const isPlayingThis = canPlayAudio && index === activeIndex;
             return (
-            <View style={{ height: SCREEN_H, width: '100%', backgroundColor: '#000' }}>
-              {vidUrl ? (
-                <Video
-                  source={{ uri: vidUrl }}
-                  style={{ width: '100%', height: '100%' }}
-                  resizeMode={ResizeMode.CONTAIN}
-                  isLooping
-                  shouldPlay={index === activeIndex}
-                  isMuted={false}
-                  useNativeControls
-                />
-              ) : (
-                <View style={styles.center}>
-                  <Text style={{ color: '#A7AABC' }}>Video unavailable</Text>
-                </View>
-              )}
-              <View style={styles.overlayBottom}>
-                <View style={{ flex: 1, paddingRight: 12 }}>
-                  <Pressable onPress={() => router.push(`/user/${item.username}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Avatar uri={item.avatar_url} name={item.display_name} size={36} />
-                    <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }}>@{item.username}</Text>
-                  </Pressable>
-                  {item.caption ? <Text style={{ color: '#FFF', marginTop: 8, fontSize: 14 }}>{item.caption}</Text> : null}
-                </View>
+              <Pressable
+                onPress={() => handleVideoTap(item)}
+                style={{ height: SCREEN_H, width: '100%', backgroundColor: '#000' }}
+              >
+                {vidUrl ? (
+                  <Video
+                    ref={(r) => {
+                      videoRefs.current[item.id] = r;
+                    }}
+                    source={{ uri: vidUrl }}
+                    style={{ width: '100%', height: '100%' }}
+                    resizeMode={ResizeMode.CONTAIN}
+                    isLooping
+                    shouldPlay={isPlayingThis}
+                    isMuted={muted || !isPlayingThis}
+                  />
+                ) : (
+                  <View style={styles.center}>
+                    <Text style={{ color: '#A7AABC' }}>Video unavailable</Text>
+                  </View>
+                )}
 
-                <View style={styles.sideActions}>
-                  <Pressable onPress={() => toggleLike(item.id)} style={styles.sideBtn}>
-                    <Heart size={26} color={item.is_liked ? '#EF4444' : '#FFF'} fill={item.is_liked ? '#EF4444' : 'none'} />
-                    <Text style={styles.sideCount}>{item.likes_count}</Text>
-                  </Pressable>
-                  <Pressable onPress={() => openComments(item.id)} style={styles.sideBtn}>
-                    <MessageCircle size={26} color="#FFF" />
-                    <Text style={styles.sideCount}>{item.comments_count}</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => Share.share({ message: `Watch this NUVORA Reel: https://mierunai.dev/reels?id=${item.id}` })}
-                    style={styles.sideBtn}
-                  >
-                    <Share2 size={24} color="#FFF" />
-                    <Text style={styles.sideCount}>Share</Text>
-                  </Pressable>
+                {/* Double-Tap Heart Pop Animation */}
+                {heartReelId === item.id && (
+                  <Animated.View style={[styles.heartPop, { transform: [{ scale: heartScale }] }]} pointerEvents="none">
+                    <Heart size={96} color="#F33E58" fill="#F33E58" />
+                  </Animated.View>
+                )}
+
+                <View style={styles.overlayBottom}>
+                  <View style={{ flex: 1, paddingRight: 12 }}>
+                    <Pressable onPress={() => router.push(`/user/${item.username}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Avatar uri={item.avatar_url} name={item.display_name} size={36} />
+                      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }}>@{item.username}</Text>
+                    </Pressable>
+                    {item.caption ? <Text style={{ color: '#FFF', marginTop: 8, fontSize: 14 }}>{item.caption}</Text> : null}
+                    <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 11, marginTop: 4 }}>Double tap untuk Like · Tap untuk Mute</Text>
+                  </View>
+
+                  <View style={styles.sideActions}>
+                    <Pressable onPress={() => toggleLike(item.id)} style={styles.sideBtn}>
+                      <Heart size={26} color={item.is_liked ? '#EF4444' : '#FFF'} fill={item.is_liked ? '#EF4444' : 'none'} />
+                      <Text style={styles.sideCount}>{item.likes_count}</Text>
+                    </Pressable>
+                    <Pressable onPress={() => openComments(item.id)} style={styles.sideBtn}>
+                      <MessageCircle size={26} color="#FFF" />
+                      <Text style={styles.sideCount}>{item.comments_count}</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => Share.share({ message: `Watch this NUVORA Reel: https://mierunai.dev/reels?id=${item.id}` })}
+                      style={styles.sideBtn}
+                    >
+                      <Share2 size={24} color="#FFF" />
+                      <Text style={styles.sideCount}>Share</Text>
+                    </Pressable>
+                    {user && item.author_id === user.id && (
+                      <Pressable onPress={() => deleteReel(item.id)} style={styles.sideBtn}>
+                        <Trash2 size={24} color="#F87171" />
+                        <Text style={[styles.sideCount, { color: '#F87171' }]}>Hapus</Text>
+                      </Pressable>
+                    )}
+                  </View>
                 </View>
-              </View>
-            </View>
-          );}}
+              </Pressable>
+            );
+          }}
         />
       )}
 
@@ -328,8 +454,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   topTitle: { color: '#FFF', fontSize: 19, fontWeight: '800' },
+  muteBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(17,19,27,0.65)', alignItems: 'center', justifyContent: 'center' },
   uploadPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: Radius.pill },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  heartPop: { position: 'absolute', top: '42%', left: '50%', marginLeft: -48, marginTop: -48, zIndex: 30 },
   overlayBottom: {
     position: 'absolute',
     left: 14,

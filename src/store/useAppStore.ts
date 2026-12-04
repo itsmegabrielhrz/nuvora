@@ -25,6 +25,7 @@ interface AppState {
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
   setUnreadNotifs: (n: number) => void;
+  setUnreadMessages: (n: number) => void;
   setTheme: (theme: ThemePreference) => void;
   setLocale: (locale: Locale) => void;
 }
@@ -160,6 +161,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setUnreadNotifs: (n) => set({ unreadNotifs: n }),
+  setUnreadMessages: (n) => set({ unreadMessages: n }),
   setTheme: (theme) => set({ theme }),
   setLocale: (locale) => set({ locale }),
 }));

@@ -61,6 +61,7 @@ export interface PostItem {
   media: PostMedia[];
   poll?: PostPoll | null;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface StoryItem {
@@ -119,11 +120,21 @@ export interface ChatMessage {
   id: string;
   conversation_id: string;
   sender_id: string;
+  reply_to_id?: string | null;
+  reply_preview?: {
+    id: string;
+    display_name: string;
+    body: string;
+    attachment_type: string;
+  } | null;
   display_name: string;
   username: string;
   body: string;
   attachment_url: string | null;
+  attachment_name?: string | null;
   attachment_type: string;
+  is_edited?: boolean;
+  is_deleted?: boolean;
   created_at: string;
 }
 

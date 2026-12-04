@@ -42,11 +42,12 @@ function navigateFromLink(router: ReturnType<typeof useRouter>, linkUrl?: string
 }
 
 export default function RootLayout() {
-  const { hydrated, user, theme, bootstrap, setUnreadNotifs } = useAppStore();
+  const { hydrated, user, theme, bootstrap, setUnreadNotifs, setUnreadMessages } = useAppStore();
   const palette = useNuvoraTheme(theme);
   const segments = useSegments();
   const router = useRouter();
   const lastSeenNotifId = useRef<string | null>(null);
+  const lastSeenMsgId = useRef<string | null>(null);
 
   useEffect(() => {
     bootstrap();
@@ -82,9 +83,15 @@ export default function RootLayout() {
 
     const poll = async () => {
       try {
-        const res = await apiRequest<{ unread: number; notifications: any[] }>('/notifications/latest');
+        const res = await apiRequest<{
+          unread: number;
+          notifications: any[];
+          unread_messages?: number;
+          latest_message?: { id: string; preview: string; link_url: string } | null;
+        }>('/notifications/latest');
         if (!active) return;
         setUnreadNotifs(res.unread || 0);
+        setUnreadMessages(res.unread_messages || 0);
         const newest = res.notifications?.[0];
         if (newest) {
           if (lastSeenNotifId.current !== null && newest.id !== lastSeenNotifId.current && !newest.is_read) {
@@ -99,18 +106,33 @@ export default function RootLayout() {
           }
           lastSeenNotifId.current = newest.id;
         }
+        // Separate real-time push banner for incoming DMs (kept out of Alerts tab, updates Message badge)
+        if (res.latest_message) {
+          const lm = res.latest_message;
+          if (lastSeenMsgId.current !== null && lm.id !== lastSeenMsgId.current) {
+            await Notifications.scheduleNotificationAsync({
+              content: {
+                title: 'Pesan Baru — NUVORA',
+                body: lm.preview,
+                data: { link_url: lm.link_url || '/(tabs)/messages' },
+              },
+              trigger: null,
+            });
+          }
+          lastSeenMsgId.current = lm.id;
+        }
       } catch {
         // Ignore transient polling error
       }
     };
 
     poll();
-    const timer = setInterval(poll, 10000);
+    const timer = setInterval(poll, 8000);
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [user, setUnreadNotifs]);
+  }, [user, setUnreadNotifs, setUnreadMessages]);
 
   if (!hydrated) {
     return (
@@ -148,6 +170,8 @@ export default function RootLayout() {
         <Stack.Screen name="subscription" options={{ title: 'NUVORA Plus' }} />
         <Stack.Screen name="privacy" options={{ title: 'Privacy Center' }} />
         <Stack.Screen name="time-capsule" options={{ title: 'Time Capsule' }} />
+        <Stack.Screen name="live" options={{ title: 'NUVORA Live Studio' }} />
+        <Stack.Screen name="live/[id]" options={{ title: 'Live Stream', headerShown: false }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       </Stack>
     </SafeAreaProvider>

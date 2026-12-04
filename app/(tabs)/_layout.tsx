@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
-import { Bell, Film, Home, Menu, MessageCircle, Users } from 'lucide-react-native';
+import { Bell, Film, Home, Menu, MessageCircle, Radio, Users } from 'lucide-react-native';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
 import { useNuvoraTheme } from '@/theme/tokens';
@@ -13,6 +13,13 @@ export default function TabsLayout() {
 
   const HeaderActions = () => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginRight: 14 }}>
+      <Pressable
+        onPress={() => router.push('/live')}
+        style={{ position: 'relative', padding: 6 }}
+        accessibilityLabel="Live Studio"
+      >
+        <Radio size={22} color={palette.danger} />
+      </Pressable>
       <Pressable
         onPress={() => router.push('/(tabs)/alerts')}
         style={{ position: 'relative', padding: 6 }}
