@@ -19,9 +19,9 @@ on:
         required: false
         default: ''
       release_version:
-        description: 'Publikasikan ke GitHub Release? Isi nomor versi (mis. 1.6.0), kosongkan jika hanya build biasa'
+        description: 'Publikasikan ke GitHub Release? Isi nomor versi (mis. 1.6.1), kosongkan jika hanya build biasa'
         required: false
-        default: '1.6.0'
+        default: '1.6.1'
 
 permissions:
   contents: write
