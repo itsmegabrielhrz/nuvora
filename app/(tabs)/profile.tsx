@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { BadgeCheck, Camera, Film, Pencil, Plus, X } from 'lucide-react-native';
+import { BadgeCheck, Camera, Film, Pencil, Plus, Sparkles, X } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
@@ -61,7 +61,9 @@ export default function ProfileScreen() {
   if (!user) return null;
 
   const accent = user.accent_color || palette.violet;
+  const preset = user.layout_preset || 'classic';
   const coverUri = resolveMediaUrl(user.cover_url);
+  const xpPct = Math.min(100, Math.round((((user.total_xp || 0) % 150) / 150) * 100));
 
   const openAddStory = () => {
     triggerOpenStory();
@@ -72,41 +74,86 @@ export default function ProfileScreen() {
     <ScrollView
       style={{ flex: 1, backgroundColor: palette.bg }}
       contentContainerStyle={{ paddingBottom: 42 }}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={loadProfile} tintColor={palette.violet} />}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={loadProfile} tintColor={accent} />}
     >
-      {/* Cover Photo + Camera Button */}
-      <View style={styles.coverWrap}>
-        {coverUri ? (
-          <Image source={{ uri: coverUri }} style={styles.coverImg} resizeMode="cover" />
-        ) : (
-          <View style={[styles.coverImg, { backgroundColor: accent }]} />
-        )}
-        <Pressable onPress={() => router.push('/identity-studio')} style={styles.coverCamBtn} accessibilityLabel="Change cover">
-          <Camera size={17} color="#FFF" />
-        </Pressable>
-      </View>
+      {/* Cover Photo (Hidden on Minimal, Extra Tall Hero on Showcase) */}
+      {preset !== 'minimal' && (
+        <View style={[styles.coverWrap, preset === 'showcase' && { height: 230 }]}>
+          {coverUri ? (
+            <Image source={{ uri: coverUri }} style={styles.coverImg} resizeMode="cover" />
+          ) : (
+            <View style={[styles.coverImg, { backgroundColor: accent }]} />
+          )}
+          {preset === 'creator' && (
+            <View style={[styles.presetBadge, { backgroundColor: accent }]}>
+              <Sparkles size={12} color="#FFF" />
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 11 }}>CREATOR</Text>
+            </View>
+          )}
+          {preset === 'showcase' && (
+            <View style={[styles.presetBadge, { backgroundColor: 'rgba(17,19,27,0.82)', borderWidth: 1, borderColor: accent }]}>
+              <Text style={{ color: accent, fontWeight: '800', fontSize: 11 }}>SHOWCASE</Text>
+            </View>
+          )}
+          <Pressable onPress={() => router.push('/identity-studio')} style={styles.coverCamBtn} accessibilityLabel="Change cover">
+            <Camera size={17} color="#FFF" />
+          </Pressable>
+        </View>
+      )}
 
-      {/* Rounded Profile Sheet Card (Matches Image 1) */}
-      <View style={[styles.profileSheet, { backgroundColor: palette.surface }]}>
-        {/* Floating Mood / Thought Bubble + Centered Circular Avatar */}
-        <View style={styles.avatarCenterWrap}>
+      {/* Profile Sheet Card Styled with Accent Color & Layout Preset */}
+      <View
+        style={[
+          styles.profileSheet,
+          {
+            backgroundColor: palette.surface,
+            borderTopWidth: 3,
+            borderTopColor: accent,
+            marginTop: preset === 'minimal' ? 12 : -18,
+            paddingTop: preset === 'minimal' ? 18 : 0,
+            marginHorizontal: preset === 'minimal' ? 12 : 0,
+            borderRadius: preset === 'minimal' ? 20 : 0,
+          },
+        ]}
+      >
+        {/* Floating Thought Bubble + Centered Avatar with Accent Ring */}
+        <View style={[styles.avatarCenterWrap, preset === 'minimal' && { marginTop: 0 }]}>
           <Pressable
             onPress={() => router.push('/moodspace')}
-            style={[styles.thoughtBubble, { backgroundColor: palette.elevated, borderColor: palette.border }]}
+            style={[
+              styles.thoughtBubble,
+              {
+                backgroundColor: palette.elevated,
+                borderColor: `${accent}88`,
+                marginBottom: preset === 'minimal' ? 8 : -12,
+              },
+            ]}
           >
             <Text style={{ color: palette.text, fontSize: 12, fontWeight: '600', textAlign: 'center' }} numberOfLines={2}>
               {moodText}
             </Text>
           </Pressable>
 
-          <View style={[styles.avatarRing, { borderColor: palette.surface, backgroundColor: palette.surface }]}>
-            <Avatar uri={user.avatar_url} name={user.display_name} size={112} />
+          <View
+            style={[
+              styles.avatarRing,
+              {
+                borderColor: accent,
+                backgroundColor: palette.surface,
+                shadowColor: preset === 'showcase' ? accent : '#000',
+                shadowOpacity: preset === 'showcase' ? 0.55 : 0,
+                shadowRadius: preset === 'showcase' ? 14 : 0,
+                elevation: preset === 'showcase' ? 8 : 0,
+              },
+            ]}
+          >
+            <Avatar uri={user.avatar_url} name={user.display_name} size={preset === 'minimal' ? 88 : 112} />
             <Pressable
               onPress={() => router.push('/identity-studio')}
-              style={[styles.avatarCamBtn, { backgroundColor: palette.elevated, borderColor: palette.surface }]}
+              style={[styles.avatarCamBtn, { backgroundColor: accent, borderColor: palette.surface }]}
               accessibilityLabel="Change profile photo"
             >
-              <Camera size={16} color={palette.text} />
+              <Camera size={16} color="#FFF" />
             </Pressable>
           </View>
         </View>
@@ -118,7 +165,7 @@ export default function ProfileScreen() {
             {Boolean(user.is_verified) && <BadgeCheck size={20} color={palette.mint} />}
           </View>
           <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 14, marginTop: 3 }}>
-            {user.friends_count} teman
+            {user.friends_count} teman · <Text style={{ color: accent }}>Lvl {user.level}</Text>
           </Text>
           {user.bio ? (
             <Text style={{ color: palette.text, fontSize: 13, textAlign: 'center', marginTop: 8, paddingHorizontal: 16 }}>
@@ -127,9 +174,27 @@ export default function ProfileScreen() {
           ) : null}
         </View>
 
-        {/* Action Buttons: + Tambahkan ke cerita | Edit profil */}
+        {/* CREATOR PRESET: Creator Journey Stats & XP Bar */}
+        {preset === 'creator' && (
+          <View style={[styles.creatorBox, { backgroundColor: palette.elevated, borderColor: `${accent}66` }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+              <Text style={{ color: accent, fontWeight: '800', fontSize: 12 }}>Creator Journey · {user.total_xp} XP</Text>
+              <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 12 }}>{xpPct}%</Text>
+            </View>
+            <View style={{ height: 8, borderRadius: 99, backgroundColor: palette.surface, overflow: 'hidden' }}>
+              <View style={{ height: 8, width: `${xpPct}%`, backgroundColor: accent }} />
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-around', marginTop: 10 }}>
+              <Text style={{ color: palette.text, fontSize: 12 }}><Text style={{ fontWeight: '800' }}>{user.posts_count}</Text> Posts</Text>
+              <Text style={{ color: palette.text, fontSize: 12 }}><Text style={{ fontWeight: '800' }}>{reels.length}</Text> Reels</Text>
+              <Text style={{ color: palette.text, fontSize: 12 }}><Text style={{ fontWeight: '800' }}>{user.friends_count}</Text> Teman</Text>
+            </View>
+          </View>
+        )}
+
+        {/* Action Buttons styled with Profile Accent Color */}
         <View style={styles.actionRow}>
-          <Pressable onPress={openAddStory} style={[styles.primaryBtn, { backgroundColor: '#1877F2' }]}>
+          <Pressable onPress={openAddStory} style={[styles.primaryBtn, { backgroundColor: accent }]}>
             <Plus size={17} color="#FFF" />
             <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 14 }}>Tambahkan ke cerita</Text>
           </Pressable>
@@ -141,6 +206,29 @@ export default function ProfileScreen() {
             <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>Edit profil</Text>
           </Pressable>
         </View>
+
+        {/* SHOWCASE PRESET: Featured Gallery Strip right on top */}
+        {preset === 'showcase' && photos.length > 0 && tab === 'all' && (
+          <View style={{ marginTop: 14 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
+              <Text style={{ color: accent, fontWeight: '800', fontSize: 14 }}>Showcase Gallery</Text>
+              <Pressable onPress={() => setTab('photos')}>
+                <Text style={{ color: accent, fontWeight: '700', fontSize: 12 }}>Lihat semua</Text>
+              </Pressable>
+            </View>
+            <View style={styles.photoGrid}>
+              {photos.slice(0, 3).map((ph) => {
+                const u = resolveMediaUrl(ph.url);
+                if (!u) return null;
+                return (
+                  <Pressable key={ph.id} onPress={() => setViewerImg(u)} style={styles.photoCell}>
+                    <Image source={{ uri: u }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
 
         {/* Tabs: Semua | Foto | Reels */}
         <View style={styles.tabRow}>
@@ -154,9 +242,9 @@ export default function ProfileScreen() {
               <Pressable
                 key={k}
                 onPress={() => setTab(k as any)}
-                style={[styles.tabPill, active && { backgroundColor: palette.violetSoft }]}
+                style={[styles.tabPill, active && { backgroundColor: `${accent}26`, borderWidth: 1, borderColor: accent }]}
               >
-                <Text style={{ color: active ? palette.violet : palette.muted, fontWeight: '800', fontSize: 14 }}>
+                <Text style={{ color: active ? accent : palette.muted, fontWeight: '800', fontSize: 14 }}>
                   {label}
                 </Text>
               </Pressable>
@@ -164,13 +252,13 @@ export default function ProfileScreen() {
           })}
         </View>
 
-        {/* Friends Strip (Like Image 1) */}
+        {/* Friends Strip */}
         {tab === 'all' && (
           <View style={styles.friendsSection}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Teman</Text>
               <Pressable onPress={() => router.push('/(tabs)/friends-tab')}>
-                <Text style={{ color: '#3B82F6', fontWeight: '700', fontSize: 13 }}>Lihat semua</Text>
+                <Text style={{ color: accent, fontWeight: '700', fontSize: 13 }}>Lihat semua</Text>
               </Pressable>
             </View>
             {friends.length === 0 ? (
@@ -183,7 +271,7 @@ export default function ProfileScreen() {
                     onPress={() => router.push(`/user/${fr.username}`)}
                     style={styles.friendItem}
                   >
-                    <View style={[styles.friendRing, { borderColor: palette.violet }]}>
+                    <View style={[styles.friendRing, { borderColor: accent }]}>
                       <Avatar uri={fr.avatar_url} name={fr.display_name} size={62} />
                     </View>
                     <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12, marginTop: 6, textAlign: 'center' }} numberOfLines={2}>
@@ -200,7 +288,7 @@ export default function ProfileScreen() {
       {/* Tab Content */}
       <View style={{ padding: 14 }}>
         {loading && posts.length === 0 ? (
-          <ActivityIndicator color={palette.violet} style={{ marginTop: 24 }} />
+          <ActivityIndicator color={accent} style={{ marginTop: 24 }} />
         ) : tab === 'photos' ? (
           photos.length === 0 ? (
             <Text style={{ color: palette.muted, textAlign: 'center', marginTop: 24 }}>Belum ada foto.</Text>
@@ -229,7 +317,7 @@ export default function ProfileScreen() {
                   style={[styles.reelTile, { backgroundColor: palette.surface, borderColor: palette.border }]}
                 >
                   <View style={styles.reelThumb}>
-                    <Film size={32} color={palette.violet} />
+                    <Film size={32} color={accent} />
                   </View>
                   <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13, marginTop: 8 }} numberOfLines={1}>
                     {rl.caption || 'NUVORA Reel'}
@@ -265,7 +353,6 @@ export default function ProfileScreen() {
         )}
       </View>
 
-      {/* Photo Lightbox */}
       <Modal visible={Boolean(viewerImg)} animationType="fade" transparent>
         <View style={styles.lightbox}>
           <Pressable onPress={() => setViewerImg(null)} style={styles.lightboxClose}>
@@ -281,6 +368,7 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   coverWrap: { height: 175, width: '100%', position: 'relative', backgroundColor: '#191C28' },
   coverImg: { width: '100%', height: '100%' },
+  presetBadge: { position: 'absolute', left: 12, top: 12, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 },
   coverCamBtn: { position: 'absolute', right: 14, bottom: 26, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(17,19,27,0.75)', alignItems: 'center', justifyContent: 'center' },
   profileSheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, marginTop: -18, paddingHorizontal: 16, paddingBottom: 16 },
   avatarCenterWrap: { alignItems: 'center', marginTop: -74 },
@@ -289,6 +377,7 @@ const styles = StyleSheet.create({
   avatarCamBtn: { position: 'absolute', right: 0, bottom: 2, width: 32, height: 32, borderRadius: 16, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   nameCenter: { alignItems: 'center', marginTop: 10 },
   displayName: { fontSize: 23, fontWeight: '800' },
+  creatorBox: { marginTop: 12, padding: 12, borderRadius: 14, borderWidth: 1 },
   actionRow: { flexDirection: 'row', gap: 10, marginTop: 16 },
   primaryBtn: { flex: 1.35, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 10 },
   secondaryBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 10 },

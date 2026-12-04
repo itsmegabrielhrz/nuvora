@@ -127,7 +127,10 @@ export default function IdentityStudioScreen() {
         <TextInput value={location} onChangeText={setLocation} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
 
         <Text style={[styles.label, { color: palette.text, marginTop: 16 }]}>Profile Accent Color</Text>
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+        <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 6 }}>
+          Mengubah warna ring avatar, tombol utama, tab aktif, &amp; aksen di halaman Profil Anda.
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
           {SWATCHES.map((hex) => (
             <Pressable
               key={hex}
@@ -145,22 +148,25 @@ export default function IdentityStudioScreen() {
         </View>
 
         <Text style={[styles.label, { color: palette.text, marginTop: 16 }]}>Layout Preset</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+        <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 6 }}>
+          CLASSIC (standar) · SHOWCASE (cover besar + galeri) · MINIMAL (tanpa cover) · CREATOR (kartu XP &amp; statistik).
+        </Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
           {PRESETS.map((p) => (
             <Pressable
               key={p}
               onPress={() => setLayout(p)}
               style={[
                 styles.chip,
-                { backgroundColor: layout === p ? palette.violetSoft : palette.elevated, borderColor: layout === p ? palette.violet : palette.border },
+                { backgroundColor: layout === p ? `${accent}26` : palette.elevated, borderColor: layout === p ? accent : palette.border },
               ]}
             >
-              <Text style={{ color: layout === p ? palette.violet : palette.text, fontWeight: '700', fontSize: 12 }}>{p.toUpperCase()}</Text>
+              <Text style={{ color: layout === p ? accent : palette.text, fontWeight: '700', fontSize: 12 }}>{p.toUpperCase()}</Text>
             </Pressable>
           ))}
         </View>
 
-        <Pressable onPress={save} disabled={saving} style={[styles.btn, { backgroundColor: palette.violet, opacity: saving ? 0.7 : 1 }]}>
+        <Pressable onPress={save} disabled={saving} style={[styles.btn, { backgroundColor: accent, opacity: saving ? 0.7 : 1 }]}>
           <Text style={{ color: '#FFF', fontWeight: '700' }}>{saving ? `Saving ${progress}%...` : 'Save Profile & Photos'}</Text>
         </Pressable>
       </View>

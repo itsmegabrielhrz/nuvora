@@ -13,7 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Audio, ResizeMode, Video } from 'expo-av';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -41,6 +41,7 @@ export default function ChatDetailScreen() {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const { user, theme, refreshMe, setPickerActive } = useAppStore();
   const palette = useNuvoraTheme(theme);
+  const router = useRouter();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [typingNames, setTypingNames] = useState<string[]>([]);
@@ -282,19 +283,41 @@ export default function ChatDetailScreen() {
 
   const formatTimer = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+  const deleteWholeChat = () => {
+    if (!id) return;
+    Alert.alert('Hapus Chat Ini', 'Hapus seluruh percakapan ini dari daftar pesan Anda?', [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus Chat',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiRequest(`/messages/${id}/delete-chat`, { method: 'POST' });
+            refreshMe().catch(() => {});
+            router.replace('/(tabs)/messages');
+          } catch (err: any) {
+            Alert.alert('Error', err?.message || 'Gagal menghapus chat.');
+          }
+        },
+      },
+    ]);
+  };
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: palette.bg }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={88}
     >
-      {typingNames.length > 0 && (
-        <View style={{ paddingHorizontal: 14, paddingVertical: 6, backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.border }}>
-          <Text style={{ color: palette.mint, fontSize: 12, fontWeight: '600' }}>
-            {typingNames.join(', ')} sedang mengetik...
-          </Text>
-        </View>
-      )}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 8, backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.border }}>
+        <Text style={{ color: typingNames.length > 0 ? palette.mint : palette.muted, fontSize: 12, fontWeight: '600' }}>
+          {typingNames.length > 0 ? `${typingNames.join(', ')} sedang mengetik...` : 'Pesan Langsung'}
+        </Text>
+        <Pressable onPress={deleteWholeChat} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, backgroundColor: palette.dangerSoft }}>
+          <Trash2 size={13} color={palette.danger} />
+          <Text style={{ color: palette.danger, fontSize: 11, fontWeight: '700' }}>Hapus Chat</Text>
+        </Pressable>
+      </View>
 
       <FlatList
         ref={listRef}

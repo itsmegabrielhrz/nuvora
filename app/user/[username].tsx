@@ -83,6 +83,7 @@ export default function UserProfileScreen() {
 
   const p = data.profile;
   const accent = p.accent_color || palette.violet;
+  const preset = p.layout_preset || 'classic';
   const coverUri = resolveMediaUrl(p.cover_url);
   const photos: any[] = data.photos || [];
   const reels: any[] = data.reels || [];
@@ -110,25 +111,38 @@ export default function UserProfileScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ paddingBottom: 42 }}>
-      <View style={styles.coverWrap}>
-        {coverUri ? (
-          <Image source={{ uri: coverUri }} style={styles.coverImg} resizeMode="cover" />
-        ) : (
-          <View style={[styles.coverImg, { backgroundColor: accent }]} />
-        )}
-      </View>
+      {preset !== 'minimal' && (
+        <View style={[styles.coverWrap, preset === 'showcase' && { height: 225 }]}>
+          {coverUri ? (
+            <Image source={{ uri: coverUri }} style={styles.coverImg} resizeMode="cover" />
+          ) : (
+            <View style={[styles.coverImg, { backgroundColor: accent }]} />
+          )}
+        </View>
+      )}
 
-      <View style={[styles.profileSheet, { backgroundColor: palette.surface }]}>
-        <View style={styles.avatarCenterWrap}>
+      <View
+        style={[
+          styles.profileSheet,
+          {
+            backgroundColor: palette.surface,
+            borderTopWidth: 3,
+            borderTopColor: accent,
+            marginTop: preset === 'minimal' ? 12 : -18,
+            paddingTop: preset === 'minimal' ? 18 : 0,
+          },
+        ]}
+      >
+        <View style={[styles.avatarCenterWrap, preset === 'minimal' && { marginTop: 0 }]}>
           {moodText ? (
-            <View style={[styles.thoughtBubble, { backgroundColor: palette.elevated, borderColor: palette.border }]}>
+            <View style={[styles.thoughtBubble, { backgroundColor: palette.elevated, borderColor: `${accent}88` }]}>
               <Text style={{ color: palette.text, fontSize: 12, fontWeight: '600', textAlign: 'center' }} numberOfLines={2}>
                 {moodText}
               </Text>
             </View>
           ) : null}
-          <View style={[styles.avatarRing, { borderColor: palette.surface, backgroundColor: palette.surface }]}>
-            <Avatar uri={p.avatar_url} name={p.display_name} size={108} />
+          <View style={[styles.avatarRing, { borderColor: accent, backgroundColor: palette.surface }]}>
+            <Avatar uri={p.avatar_url} name={p.display_name} size={preset === 'minimal' ? 86 : 108} />
           </View>
         </View>
 
@@ -158,7 +172,7 @@ export default function UserProfileScreen() {
                 <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 12 }}>Permintaan Pertemanan Ditutup</Text>
               </View>
             ) : (
-              <Pressable onPress={addFriend} style={[styles.btn, { flex: 1, backgroundColor: '#1877F2', flexDirection: 'row', gap: 6 }]}>
+              <Pressable onPress={addFriend} style={[styles.btn, { flex: 1, backgroundColor: accent, flexDirection: 'row', gap: 6 }]}>
                 <UserPlus size={16} color="#FFF" />
                 <Text style={{ color: '#FFF', fontWeight: '700' }}>Tambah Teman</Text>
               </Pressable>

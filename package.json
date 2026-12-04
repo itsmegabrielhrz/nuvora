@@ -1,6 +1,6 @@
 {
   "name": "nuvora-mobile",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "main": "expo-router/entry",
   "private": true,
   "scripts": {
@@ -15,7 +15,6 @@
     "build:ios:prod": "eas build --platform ios --profile production"
   },
   "dependencies": {
-    "@expo/vector-icons": "^14.0.4",
     "expo": "~52.0.37",
     "expo-asset": "~11.0.5",
     "expo-auth-session": "~6.0.3",
