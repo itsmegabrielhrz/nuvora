@@ -37,6 +37,11 @@ jobs:
       - name: Install npm dependencies
         run: npm install --legacy-peer-deps
 
+      - name: Verify JS Bundle (Expo Export Check)
+        env:
+          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+        run: npx expo export --platform android --output-dir .expo-bundle-check && rm -rf .expo-bundle-check
+
       - name: Generate Native Android Project (Expo Prebuild)
         env:
           EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
@@ -46,12 +51,13 @@ jobs:
         working-directory: android
         env:
           EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          NODE_OPTIONS: '--max-old-space-size=4096'
         run: |
           chmod +x gradlew
           if [ "${{ inputs.build_variant }}" = "debug" ]; then
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --no-daemon --stacktrace
           else
-            ./gradlew assembleRelease --no-daemon
+            ./gradlew assembleRelease --no-daemon --stacktrace
           fi
 
       - name: Upload APK Artifact
