@@ -14,6 +14,7 @@ import { Hash, Search } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
+import { SwipeTabView } from '@/components/SwipeTabView';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { PostItem } from '@/types/models';
@@ -57,6 +58,7 @@ export default function ExploreScreen() {
   };
 
   return (
+    <SwipeTabView currentIndex={4}>
     <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
       <View style={[styles.searchBar, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <Search size={18} color={palette.muted} />
@@ -141,6 +143,7 @@ export default function ExploreScreen() {
         </>
       )}
     </ScrollView>
+    </SwipeTabView>
   );
 }
 

@@ -3,6 +3,7 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Tex
 import { useRouter } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
+import { SwipeTabView } from '@/components/SwipeTabView';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { NotificationItem } from '@/types/models';
@@ -63,6 +64,7 @@ export default function AlertsTabScreen() {
   };
 
   return (
+    <SwipeTabView currentIndex={5}>
     <View style={{ flex: 1, backgroundColor: palette.bg }}>
       <FlatList
         data={items}
@@ -101,6 +103,7 @@ export default function AlertsTabScreen() {
         )}
       />
     </View>
+    </SwipeTabView>
   );
 }
 

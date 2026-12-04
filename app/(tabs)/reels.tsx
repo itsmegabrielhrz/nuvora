@@ -18,6 +18,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Film, Heart, MessageCircle, Plus, Send, Share2, X } from 'lucide-react-native';
 import { apiRequest, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
+import { SwipeTabView } from '@/components/SwipeTabView';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 
@@ -134,6 +135,7 @@ export default function ReelsScreen() {
   };
 
   return (
+    <SwipeTabView currentIndex={1}>
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       {/* Top Overlay Header */}
       <View style={styles.topHeader}>
@@ -300,6 +302,7 @@ export default function ReelsScreen() {
         </View>
       </Modal>
     </View>
+    </SwipeTabView>
   );
 }
 

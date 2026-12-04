@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { BadgeCheck, MessageCircle, UserPlus } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
@@ -10,7 +10,8 @@ import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { PostItem } from '@/types/models';
 
 export default function UserProfileScreen() {
-  const { username } = useLocalSearchParams<{ username: string }>();
+  const params = useLocalSearchParams<{ username?: string | string[] }>();
+  const uname = Array.isArray(params.username) ? params.username[0] : params.username;
   const { theme } = useAppStore();
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
@@ -18,29 +19,52 @@ export default function UserProfileScreen() {
   const [data, setData] = useState<any>(null);
   const [posts, setPosts] = useState<PostItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!username) return;
+    if (!uname) {
+      setErrorMsg('Invalid username.');
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setErrorMsg(null);
     try {
-      const res = await apiRequest(`/profile/${encodeURIComponent(username)}`);
-      setData(res);
-      setPosts(res.posts || []);
+      const res = await apiRequest(`/profile/${encodeURIComponent(uname)}`);
+      if (!res.profile) {
+        setErrorMsg('Profile not found.');
+      } else {
+        setData(res);
+        setPosts(res.posts || []);
+      }
     } catch (err: any) {
-      Alert.alert('Profile', err?.message || 'Unable to load profile.');
+      setErrorMsg(err?.message || 'Unable to load profile.');
     } finally {
       setLoading(false);
     }
-  }, [username]);
+  }, [uname]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  if (loading || !data?.profile) {
+  if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: palette.bg, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator color={palette.violet} />
+        <ActivityIndicator size="large" color={palette.violet} />
+      </View>
+    );
+  }
+
+  if (errorMsg || !data?.profile) {
+    return (
+      <View style={{ flex: 1, backgroundColor: palette.bg, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+        <Text style={{ color: palette.text, fontWeight: '700', fontSize: 16, textAlign: 'center' }}>
+          {errorMsg || 'Profile could not be loaded.'}
+        </Text>
+        <Pressable onPress={load} style={{ marginTop: 14, backgroundColor: palette.violet, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999 }}>
+          <Text style={{ color: '#FFF', fontWeight: '700' }}>Retry</Text>
+        </Pressable>
       </View>
     );
   }
@@ -49,24 +73,40 @@ export default function UserProfileScreen() {
   const accent = p.accent_color || palette.violet;
 
   const toggleFollow = async () => {
-    const res = await apiRequest<{ following: boolean }>('/follow', { method: 'POST', body: { user_id: p.user_id } });
-    setData((d: any) => ({ ...d, is_following: res.following }));
+    try {
+      const res = await apiRequest<{ following: boolean }>('/follow', { method: 'POST', body: { user_id: p.user_id } });
+      setData((d: any) => ({ ...d, is_following: res.following }));
+    } catch (err: any) {
+      Alert.alert('Error', err?.message);
+    }
   };
 
   const addFriend = async () => {
-    await apiRequest('/friends/request', { method: 'POST', body: { user_id: p.user_id } });
-    Alert.alert('Friend Request', 'Request sent!');
+    try {
+      await apiRequest('/friends/request', { method: 'POST', body: { user_id: p.user_id } });
+      Alert.alert('Friend Request', 'Request sent!');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message);
+    }
   };
 
   const startChat = async () => {
-    const res = await apiRequest<{ conversation_id: string }>('/messages/start', { method: 'POST', body: { user_id: p.user_id } });
-    router.push(`/chat/${res.conversation_id}`);
+    try {
+      const res = await apiRequest<{ conversation_id: string }>('/messages/start', { method: 'POST', body: { user_id: p.user_id } });
+      router.push(`/chat/${res.conversation_id}`);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message);
+    }
   };
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-        <View style={{ height: 96, backgroundColor: accent }} />
+        {p.cover_url ? (
+          <Image source={{ uri: p.cover_url }} style={{ height: 120, width: '100%' }} resizeMode="cover" />
+        ) : (
+          <View style={{ height: 104, backgroundColor: accent }} />
+        )}
         <View style={{ padding: 16, paddingTop: 0 }}>
           <View style={{ marginTop: -36, marginBottom: 8 }}>
             <Avatar uri={p.avatar_url} name={p.display_name} size={74} />
@@ -112,22 +152,26 @@ export default function UserProfileScreen() {
         </View>
       </View>
 
-      {posts.map((post) => (
-        <PostCard
-          key={post.id}
-          post={post}
-          palette={palette}
-          onReact={async (pid, type) => {
-            const res = await apiRequest(`/posts/${pid}/react`, { method: 'POST', body: { type } });
-            setPosts((prev) => prev.map((x) => (x.id === pid ? { ...x, user_reaction: res.reaction.active, reactions_count: res.reaction.count } : x)));
-          }}
-          onBookmark={async (pid) => {
-            const res = await apiRequest(`/posts/${pid}/bookmark`, { method: 'POST' });
-            setPosts((prev) => prev.map((x) => (x.id === pid ? { ...x, is_bookmarked: res.bookmarked ? 1 : 0 } : x)));
-          }}
-          onOpen={(pid) => router.push(`/post/${pid}`)}
-        />
-      ))}
+      {posts.length === 0 ? (
+        <Text style={{ color: palette.muted, textAlign: 'center', marginTop: 18 }}>No posts yet.</Text>
+      ) : (
+        posts.map((post) => (
+          <PostCard
+            key={post.id}
+            post={post}
+            palette={palette}
+            onReact={async (pid, type) => {
+              const res = await apiRequest(`/posts/${pid}/react`, { method: 'POST', body: { type } });
+              setPosts((prev) => prev.map((x) => (x.id === pid ? { ...x, user_reaction: res.reaction.active, reactions_count: res.reaction.count } : x)));
+            }}
+            onBookmark={async (pid) => {
+              const res = await apiRequest(`/posts/${pid}/bookmark`, { method: 'POST' });
+              setPosts((prev) => prev.map((x) => (x.id === pid ? { ...x, is_bookmarked: res.bookmarked ? 1 : 0 } : x)));
+            }}
+            onOpen={(pid) => router.push(`/post/${pid}`)}
+          />
+        ))
+      )}
     </ScrollView>
   );
 }

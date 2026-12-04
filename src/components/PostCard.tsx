@@ -1,19 +1,9 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ResizeMode, Video } from 'expo-av';
-import {
-  BadgeCheck,
-  Bookmark,
-  Frown,
-  Heart,
-  MessageCircle,
-  Repeat2,
-  Smile,
-  Sparkles,
-  ThumbsUp,
-  Zap,
-} from 'lucide-react-native';
+import { BadgeCheck, Bookmark, MessageCircle, Repeat2, ThumbsUp } from 'lucide-react-native';
 import { Avatar } from '@/components/Avatar';
+import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/ReactionBadge';
 import { Radius, ThemePalette } from '@/theme/tokens';
 import { PostItem } from '@/types/models';
 
@@ -27,21 +17,10 @@ interface PostCardProps {
   onOpenProfile?: (username: string) => void;
 }
 
-const REACTIONS: Array<{ key: string; label: string; Icon: any }> = [
-  { key: 'like', label: 'Like', Icon: ThumbsUp },
-  { key: 'love', label: 'Love', Icon: Heart },
-  { key: 'laugh', label: 'Laugh', Icon: Smile },
-  { key: 'wow', label: 'Wow', Icon: Zap },
-  { key: 'support', label: 'Support', Icon: Sparkles },
-  { key: 'sad', label: 'Sad', Icon: Frown },
-];
-
 export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen, onOpenProfile }: PostCardProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  const activeObj = REACTIONS.find((r) => r.key === post.user_reaction);
-  const ActiveIcon = activeObj ? activeObj.Icon : ThumbsUp;
-  const activeLabel = activeObj ? activeObj.label : 'Like';
+  const activeObj = REACTION_LIST.find((r) => r.key === post.user_reaction);
 
   return (
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -84,38 +63,28 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
                 />
               </View>
             ) : (
-              <Image
-                key={m.id}
-                source={{ uri: m.file_url }}
-                style={styles.mediaImg}
-                resizeMode="cover"
-              />
+              <Image key={m.id} source={{ uri: m.file_url }} style={styles.mediaImg} resizeMode="cover" />
             )
           )}
         </View>
       )}
 
-      {/* Floating Unified Reaction Picker */}
+      {/* Floating Dark Capsule Reaction Pill Bar (like Facebook) */}
       {pickerOpen && (
-        <View style={[styles.pickerBar, { backgroundColor: palette.elevated, borderColor: palette.border }]}>
-          {REACTIONS.map(({ key, label, Icon }) => {
-            const isSel = post.user_reaction === key;
-            return (
-              <Pressable
-                key={key}
-                onPress={() => {
-                  setPickerOpen(false);
-                  onReact(post.id, key);
-                }}
-                style={[styles.pickerItem, isSel && { backgroundColor: palette.violetSoft }]}
-              >
-                <Icon size={18} color={isSel ? palette.violet : palette.text} />
-                <Text style={{ color: isSel ? palette.violet : palette.muted, fontSize: 10, fontWeight: '700' }}>
-                  {label}
-                </Text>
-              </Pressable>
-            );
-          })}
+        <View style={styles.floatingPill}>
+          {REACTION_LIST.map(({ key }) => (
+            <Pressable
+              key={key}
+              onPress={() => {
+                setPickerOpen(false);
+                onReact(post.id, key);
+              }}
+              style={[styles.pillCircle, post.user_reaction === key && styles.pillCircleActive]}
+              accessibilityLabel={`React ${key}`}
+            >
+              <ReactionBadge type={key as ReactionKey} size={36} />
+            </Pressable>
+          ))}
         </View>
       )}
 
@@ -126,9 +95,13 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
           style={[styles.actionBtn, Boolean(activeObj) && { backgroundColor: palette.violetSoft }]}
           accessibilityLabel="React to post"
         >
-          <ActiveIcon size={17} color={activeObj ? palette.violet : palette.muted} />
-          <Text style={[styles.count, { color: activeObj ? palette.violet : palette.muted }]}>
-            {activeLabel} ({post.reactions_count})
+          {activeObj ? (
+            <ReactionBadge type={activeObj.key} size={20} />
+          ) : (
+            <ThumbsUp size={17} color={palette.muted} />
+          )}
+          <Text style={[styles.count, { color: activeObj ? activeObj.color : palette.muted }]}>
+            {activeObj ? activeObj.label : 'Like'} {post.reactions_count}
           </Text>
         </Pressable>
 
@@ -170,15 +143,21 @@ const styles = StyleSheet.create({
   mediaImg: { width: '100%', height: 250, borderRadius: Radius.md },
   videoBox: { width: '100%', height: 280, borderRadius: Radius.md, overflow: 'hidden', backgroundColor: '#000000' },
   videoPlayer: { width: '100%', height: '100%' },
-  pickerBar: {
+  floatingPill: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 6,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
+    backgroundColor: '#242633',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     marginTop: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    elevation: 8,
   },
-  pickerItem: { alignItems: 'center', paddingHorizontal: 8, paddingVertical: 6, borderRadius: Radius.md, gap: 2 },
+  pillCircle: { padding: 2, borderRadius: 999 },
+  pillCircleActive: { backgroundColor: 'rgba(128,103,235,0.35)' },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -191,10 +170,10 @@ const styles = StyleSheet.create({
   actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: Radius.pill,
   },
-  count: { fontSize: 12, fontWeight: '600' },
+  count: { fontSize: 12, fontWeight: '700' },
 });

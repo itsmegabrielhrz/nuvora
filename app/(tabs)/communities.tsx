@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Plus, Users, X } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
+import { SwipeTabView } from '@/components/SwipeTabView';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { CommunityItem } from '@/types/models';
@@ -70,6 +71,7 @@ export default function CommunitiesScreen() {
   };
 
   return (
+    <SwipeTabView currentIndex={2}>
     <View style={{ flex: 1, backgroundColor: palette.bg }}>
       <FlatList
         data={items}
@@ -158,6 +160,7 @@ export default function CommunitiesScreen() {
         </View>
       </Modal>
     </View>
+    </SwipeTabView>
   );
 }
 

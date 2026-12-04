@@ -20,6 +20,7 @@ import { Bell, Image as ImageIcon, Plus, Send, Trash2, X } from 'lucide-react-na
 import { apiRequest, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
+import { SwipeTabView } from '@/components/SwipeTabView';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
@@ -217,6 +218,7 @@ export default function HomeFeedScreen() {
   if (!user) return null;
 
   return (
+    <SwipeTabView currentIndex={0}>
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
       <FlatList
         data={posts}
@@ -483,6 +485,7 @@ export default function HomeFeedScreen() {
         </View>
       </Modal>
     </View>
+    </SwipeTabView>
   );
 }
 

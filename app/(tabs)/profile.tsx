@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   Archive,
@@ -17,6 +17,7 @@ import {
   Users,
 } from 'lucide-react-native';
 import { Avatar } from '@/components/Avatar';
+import { SwipeTabView } from '@/components/SwipeTabView';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
@@ -47,12 +48,23 @@ export default function ProfileScreen() {
   };
 
   return (
+    <SwipeTabView currentIndex={6}>
     <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
       <View style={[styles.profileCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-        <View style={[styles.banner, { backgroundColor: accent }]} />
+        {user.cover_url ? (
+          <Image source={{ uri: user.cover_url }} style={styles.banner} resizeMode="cover" />
+        ) : (
+          <View style={[styles.banner, { backgroundColor: accent }]} />
+        )}
         <View style={styles.profileBody}>
-          <View style={styles.avatarWrap}>
+          <View style={[styles.avatarWrap, { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }]}>
             <Avatar uri={user.avatar_url} name={user.display_name} size={74} />
+            <Pressable
+              onPress={() => router.push('/identity-studio')}
+              style={{ backgroundColor: palette.violet, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}
+            >
+              <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }}>Edit Profile &amp; Photos</Text>
+            </Pressable>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Text style={[styles.name, { color: palette.text }]}>{user.display_name}</Text>
@@ -122,6 +134,7 @@ export default function ProfileScreen() {
         </Pressable>
       </View>
     </ScrollView>
+    </SwipeTabView>
   );
 }
 

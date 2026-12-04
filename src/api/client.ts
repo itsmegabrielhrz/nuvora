@@ -108,28 +108,33 @@ export async function uploadWithProgress<T = any>(
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url, true);
+    xhr.timeout = 180000;
     xhr.setRequestHeader('Accept', 'application/json');
     if (token) {
       xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     }
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable && onProgress) {
-        onProgress(Math.min(100, Math.round((ev.loaded / ev.total) * 100)));
+        // Keep at 99% until server finishes processing & saving the file
+        onProgress(Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
       }
     };
     xhr.onload = () => {
+      if (onProgress) onProgress(100);
       try {
         const data = JSON.parse(xhr.responseText);
         if (xhr.status >= 200 && xhr.status < 300 && data.ok !== false) {
           resolve(data as T);
         } else {
-          reject(new ApiError(data.error || `Upload failed (${xhr.status})`, xhr.status));
+          reject(new ApiError(data.error || `Upload failed (HTTP ${xhr.status})`, xhr.status));
         }
       } catch {
-        reject(new ApiError('Invalid server response during upload.', xhr.status));
+        reject(new ApiError(`Server returned HTTP ${xhr.status}. Check PHP upload limits or server logs.`, xhr.status));
       }
     };
     xhr.onerror = () => reject(new ApiError('Network error during upload.', 0));
+    xhr.ontimeout = () => reject(new ApiError('Upload timed out. Please try a shorter/smaller video.', 408));
+    xhr.onabort = () => reject(new ApiError('Upload was cancelled.', 0));
     xhr.send(formData as any);
   });
 }
