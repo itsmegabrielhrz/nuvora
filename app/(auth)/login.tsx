@@ -62,7 +62,7 @@ export default function LoginScreen() {
             onChangeText={setIdentity}
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="you@nuvora.loc.cc"
+            placeholder="you@mierunai.dev"
             placeholderTextColor={palette.muted}
             style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
           />
@@ -72,7 +72,7 @@ export default function LoginScreen() {
             value={password}
             onChangeText={setPassword}
             secureTextEntry
-            placeholder="••••••••"
+            placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
             placeholderTextColor={palette.muted}
             style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
           />

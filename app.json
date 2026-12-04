@@ -14,9 +14,9 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "cc.loc.nuvora.app",
+      "bundleIdentifier": "dev.mierunai.nuvora",
       "associatedDomains": [
-        "applinks:nuvora.loc.cc"
+        "applinks:mierunai.dev"
       ],
       "infoPlist": {
         "NSCameraUsageDescription": "NUVORA uses your camera to capture photos and stories.",
@@ -24,7 +24,7 @@
       }
     },
     "android": {
-      "package": "cc.loc.nuvora.app",
+      "package": "dev.mierunai.nuvora",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#11131B"
@@ -41,17 +41,17 @@
           "data": [
             {
               "scheme": "https",
-              "host": "nuvora.loc.cc",
+              "host": "mierunai.dev",
               "pathPrefix": "/post/"
             },
             {
               "scheme": "https",
-              "host": "nuvora.loc.cc",
+              "host": "mierunai.dev",
               "pathPrefix": "/u/"
             },
             {
               "scheme": "https",
-              "host": "nuvora.loc.cc",
+              "host": "mierunai.dev",
               "pathPrefix": "/c/"
             }
           ],
@@ -83,7 +83,7 @@
       "typedRoutes": true
     },
     "extra": {
-      "apiUrl": "https://nuvora.loc.cc/api/v1"
+      "apiUrl": "https://mierunai.dev/api/v1"
     }
   }
 }

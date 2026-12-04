@@ -60,7 +60,7 @@ export default function RegisterScreen() {
             {[
               { label: 'Username', val: username, set: setUsername, placeholder: 'alex_nova', autoCap: 'none' as const },
               { label: 'Display Name', val: displayName, set: setDisplayName, placeholder: 'Alex Nova', autoCap: 'words' as const },
-              { label: 'Email', val: email, set: setEmail, placeholder: 'alex@nuvora.loc.cc', autoCap: 'none' as const },
+              { label: 'Email', val: email, set: setEmail, placeholder: 'alex@mierunai.dev', autoCap: 'none' as const },
               { label: 'Date of Birth (YYYY-MM-DD)', val: dob, set: setDob, placeholder: '2000-01-15', autoCap: 'none' as const },
             ].map((f) => (
               <View key={f.label} style={{ marginBottom: 12 }}>
@@ -81,7 +81,7 @@ export default function RegisterScreen() {
               value={password}
               onChangeText={setPassword}
               secureTextEntry
-              placeholder="••••••••"
+              placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
               placeholderTextColor={palette.muted}
               style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
             />

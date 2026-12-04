@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 
 const TOKEN_KEY = 'nuvora_api_bearer_token';
-const DEFAULT_API = 'https://nuvora.loc.cc/api/v1';
+const DEFAULT_API = 'https://mierunai.dev/api/v1';
 
 export function getApiBaseUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
