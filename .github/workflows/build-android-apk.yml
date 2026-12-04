@@ -28,9 +28,9 @@ on:
           - 'arm64-v8a,armeabi-v7a'
           - 'all'
       release_version:
-        description: 'Publikasikan ke GitHub Release? Isi nomor versi (mis. 1.8.2), kosongkan jika hanya build biasa'
+        description: 'Publikasikan ke GitHub Release? Isi nomor versi (mis. 1.9.0), kosongkan jika hanya build biasa'
         required: false
-        default: '1.8.2'
+        default: '1.9.0'
 
 permissions:
   contents: write
@@ -105,7 +105,7 @@ jobs:
             cfg.expo.version = process.env.BUILD_VERSION;
             cfg.expo.jsEngine = 'hermes';
             cfg.expo.android = cfg.expo.android || {};
-            cfg.expo.android.versionCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 10802;
+            cfg.expo.android.versionCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 10900;
             cfg.expo.extra = cfg.expo.extra || {};
             cfg.expo.extra.apiUrl = process.env.BUILD_API_URL;
             cfg.expo.extra.updateUrl = process.env.BUILD_UPDATE_URL;
