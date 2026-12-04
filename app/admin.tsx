@@ -89,7 +89,6 @@ export default function MobileAdminPanelScreen() {
   const runUserAction = async (userId: string, action: string, label: string, extra: Record<string, any> = {}) => {
     try {
       await apiRequest(`/admin/users/${userId}/action`, { method: 'POST', body: { action, ...extra } });
-      Alert.alert('Berhasil', `${label} berhasil diterapkan.`);
       load(q);
       if (userId === user.id) refreshMe().catch(() => {});
     } catch (err: any) {
@@ -117,9 +116,7 @@ export default function MobileAdminPanelScreen() {
         },
       });
       const targetId = subTarget.id;
-      const targetName = subTarget.display_name;
       setSubTarget(null);
-      Alert.alert('Langganan Diperbarui', `Paket ${targetName} kini diatur ke ${subPlan.toUpperCase()}.`);
       load(q);
       if (targetId === user.id) refreshMe().catch(() => {});
     } catch (err: any) {
@@ -132,7 +129,6 @@ export default function MobileAdminPanelScreen() {
   const resolveReport = async (reportId: string, action: 'resolve' | 'dismiss' | 'delete_target') => {
     try {
       await apiRequest(`/admin/reports/${reportId}/resolve`, { method: 'POST', body: { action } });
-      Alert.alert('Moderasi', 'Laporan telah diproses.');
       load(q);
     } catch (err: any) {
       Alert.alert('Error', err?.message);
@@ -149,7 +145,6 @@ export default function MobileAdminPanelScreen() {
           registration_open: regOpen ? '1' : '0',
         },
       });
-      Alert.alert('Tersimpan', 'Pengaturan sistem platform berhasil diperbarui.');
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }

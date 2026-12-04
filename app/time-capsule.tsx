@@ -41,7 +41,6 @@ export default function TimeCapsuleScreen() {
       setTitle('');
       setMessage('');
       load();
-      Alert.alert('Time Capsule Sealed', 'Your capsule is locked until ' + unlockDate + ' (+20 XP)!');
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }

@@ -1,14 +1,18 @@
 import React, { useEffect, useRef } from 'react';
-import { ActivityIndicator, AppState, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as Notifications from 'expo-notifications';
+import * as SecureStore from 'expo-secure-store';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { apiRequest } from '@/api/client';
 import { checkAppUpdate } from '@/services/appUpdater';
-import { registerForPushNotificationsAsync } from '@/services/pushNotifications';
+import { REALTIME_CHANNEL_ID, registerForPushNotificationsAsync } from '@/services/pushNotifications';
 import { useAppStore } from '@/store/useAppStore';
 import { useNuvoraTheme } from '@/theme/tokens';
+
+const KEY_LAST_NOTIF = 'nuvora_last_notif_id';
+const KEY_LAST_MSG = 'nuvora_last_msg_id';
 
 function navigateFromLink(router: ReturnType<typeof useRouter>, linkUrl?: string | null) {
   if (!linkUrl) {
@@ -38,6 +42,10 @@ function navigateFromLink(router: ReturnType<typeof useRouter>, linkUrl?: string
     router.push('/friends');
     return;
   }
+  if (linkUrl.startsWith('/subscription')) {
+    router.push('/subscription');
+    return;
+  }
   router.push('/notifications');
 }
 
@@ -49,6 +57,7 @@ export default function RootLayout() {
   const router = useRouter();
   const lastSeenNotifId = useRef<string | null>(null);
   const lastSeenMsgId = useRef<string | null>(null);
+  const pollFnRef = useRef<(() => Promise<void>) | null>(null);
   const appStateRef = useRef(AppState.currentState);
 
   useEffect(() => {
@@ -72,15 +81,19 @@ export default function RootLayout() {
     }
   }, [userId]);
 
-  // Ensure leaving the app to background and reopening always lands on Home
+  // Ensure leaving the app to background and reopening always lands on Home + immediately checks notifications
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
       const prev = appStateRef.current;
       appStateRef.current = nextState;
       if (prev === 'background' && nextState === 'active') {
         const st = useAppStore.getState();
-        if (st.user && !st.pickerActive) {
-          router.replace('/(tabs)');
+        if (st.user) {
+          pollFnRef.current?.().catch(() => {});
+          registerForPushNotificationsAsync().catch(() => {});
+          if (!st.pickerActive) {
+            router.replace('/(tabs)');
+          }
         }
       }
     });
@@ -96,60 +109,86 @@ export default function RootLayout() {
     return () => sub.remove();
   }, [router]);
 
-  // Realtime Notification Polling -> Fires native Android/iOS notification bar banner
+  // Fast 3.5s Real-Time Notification Polling + Persisted Last-Seen IDs -> Fires high-priority OS notification banner
   useEffect(() => {
     if (!userId) return;
     let active = true;
 
-    const poll = async () => {
+    const initAndPoll = async () => {
       try {
-        const res = await apiRequest<{
-          unread: number;
-          notifications: any[];
-          unread_messages?: number;
-          latest_message?: { id: string; preview: string; link_url: string } | null;
-        }>('/notifications/latest');
-        if (!active) return;
-        setUnreadNotifs(res.unread || 0);
-        setUnreadMessages(res.unread_messages || 0);
-        const newest = res.notifications?.[0];
-        if (newest) {
-          if (lastSeenNotifId.current !== null && newest.id !== lastSeenNotifId.current && !newest.is_read) {
-            await Notifications.scheduleNotificationAsync({
-              content: {
-                title: 'NUVORA',
-                body: newest.message,
-                data: { link_url: newest.link_url || '/notifications' },
-              },
-              trigger: null,
-            });
-          }
-          lastSeenNotifId.current = newest.id;
-        }
-        // Separate real-time push banner for incoming DMs (kept out of Alerts tab, updates Message badge)
-        if (res.latest_message) {
-          const lm = res.latest_message;
-          if (lastSeenMsgId.current !== null && lm.id !== lastSeenMsgId.current) {
-            await Notifications.scheduleNotificationAsync({
-              content: {
-                title: 'Pesan Baru — NUVORA',
-                body: lm.preview,
-                data: { link_url: lm.link_url || '/(tabs)/messages' },
-              },
-              trigger: null,
-            });
-          }
-          lastSeenMsgId.current = lm.id;
-        }
+        lastSeenNotifId.current = await SecureStore.getItemAsync(KEY_LAST_NOTIF);
+        lastSeenMsgId.current = await SecureStore.getItemAsync(KEY_LAST_MSG);
       } catch {
-        // Ignore transient polling error
+        // ignore secure store read errors
       }
+
+      const poll = async () => {
+        try {
+          const res = await apiRequest<{
+            unread: number;
+            notifications: any[];
+            unread_messages?: number;
+            latest_message?: { id: string; preview: string; link_url: string } | null;
+          }>('/notifications/latest');
+          if (!active) return;
+          setUnreadNotifs(res.unread || 0);
+          setUnreadMessages(res.unread_messages || 0);
+
+          const newest = res.notifications?.[0];
+          if (newest) {
+            if (lastSeenNotifId.current !== null && newest.id !== lastSeenNotifId.current && !newest.is_read) {
+              await Notifications.scheduleNotificationAsync({
+                content: {
+                  title: 'NUVORA',
+                  body: newest.message,
+                  sound: 'default',
+                  data: { link_url: newest.link_url || '/notifications' },
+                  ...(Platform.OS === 'android' ? { channelId: REALTIME_CHANNEL_ID } : {}),
+                } as any,
+                trigger: null,
+              });
+            }
+            if (newest.id !== lastSeenNotifId.current) {
+              lastSeenNotifId.current = newest.id;
+              SecureStore.setItemAsync(KEY_LAST_NOTIF, String(newest.id)).catch(() => {});
+            }
+          }
+
+          if (res.latest_message) {
+            const lm = res.latest_message;
+            if (lastSeenMsgId.current !== null && lm.id !== lastSeenMsgId.current) {
+              await Notifications.scheduleNotificationAsync({
+                content: {
+                  title: 'Pesan Baru — NUVORA',
+                  body: lm.preview,
+                  sound: 'default',
+                  data: { link_url: lm.link_url || '/(tabs)/messages' },
+                  ...(Platform.OS === 'android' ? { channelId: REALTIME_CHANNEL_ID } : {}),
+                } as any,
+                trigger: null,
+              });
+            }
+            if (lm.id !== lastSeenMsgId.current) {
+              lastSeenMsgId.current = lm.id;
+              SecureStore.setItemAsync(KEY_LAST_MSG, String(lm.id)).catch(() => {});
+            }
+          }
+        } catch {
+          // Ignore transient polling error
+        }
+      };
+
+      pollFnRef.current = poll;
+      await poll();
     };
 
-    poll();
-    const timer = setInterval(poll, 8000);
+    initAndPoll();
+    const timer = setInterval(() => {
+      pollFnRef.current?.().catch(() => {});
+    }, 3500);
     return () => {
       active = false;
+      pollFnRef.current = null;
       clearInterval(timer);
     };
   }, [userId, setUnreadNotifs, setUnreadMessages]);

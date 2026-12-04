@@ -94,7 +94,6 @@ export default function UserProfileScreen() {
   const addFriend = async () => {
     try {
       await apiRequest('/friends/request', { method: 'POST', body: { user_id: p.user_id } });
-      Alert.alert('Friend Request', 'Permintaan pertemanan terkirim!');
       load();
     } catch (err: any) {
       Alert.alert('Error', err?.message);

@@ -51,7 +51,6 @@ export default function SubscriptionScreen() {
         },
       });
       await refreshMe().catch(() => {});
-      Alert.alert('Tersimpan', 'Warna, font, & gradient Display Name Anda kini aktif di seluruh NUVORA (Komentar, Beranda, Profil, Reels & Chat)!');
     } catch (err: any) {
       Alert.alert('Gagal', err?.message || 'Tidak dapat menyimpan gaya nama.');
     } finally {

@@ -109,7 +109,6 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
     try {
       const res = await apiRequest<{ pinned: boolean }>(`/posts/${post.id}/pin`, { method: 'POST' });
       setLocalPinned(Boolean(res.pinned));
-      Alert.alert('Postingan', res.pinned ? 'Postingan berhasil disematkan di profil!' : 'Sematan postingan dilepas.');
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }
@@ -120,7 +119,6 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
     try {
       await apiRequest(`/posts/${post.id}/privacy`, { method: 'POST', body: { visibility: vis } });
       setLocalVis(vis);
-      Alert.alert('Privasi Diperbarui', `Privasi postingan diubah ke ${vis}.`);
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }
@@ -170,7 +168,6 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
     try {
       const res = await apiRequest<{ muted: boolean }>(`/posts/${post.id}/mute-notifications`, { method: 'POST' });
       setLocalMuted(Boolean(res.muted));
-      Alert.alert('Notifikasi Postingan', res.muted ? 'Notifikasi untuk postingan ini dinonaktifkan.' : 'Notifikasi untuk postingan ini diaktifkan.');
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }
@@ -188,7 +185,6 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
     setMenuOpen(false);
     try {
       await apiRequest('/reports', { method: 'POST', body: { target_type: 'post', target_id: post.id, reason: 'Community guidelines report' } });
-      Alert.alert('Dilaporkan', 'Laporan postingan telah dikirim ke tim moderasi.');
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }

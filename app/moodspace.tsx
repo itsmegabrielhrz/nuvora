@@ -38,7 +38,6 @@ export default function MoodSpaceScreen() {
       });
       setNote('');
       load();
-      Alert.alert('MoodSpace', 'Shared your wavelength for 24 hours.');
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }

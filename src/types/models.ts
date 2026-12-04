@@ -23,7 +23,8 @@ export interface UserProfile {
   total_xp: number;
   level: number;
   locale?: 'en' | 'id';
-  theme?: 'system' | 'dark' | 'light';
+  theme?: 'system' | 'dark' | 'light' | 'cyber' | 'cartoon';
+  profile_visibility?: 'public' | 'friends' | 'private';
 }
 
 export interface PostMedia {

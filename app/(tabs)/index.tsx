@@ -121,7 +121,6 @@ export default function HomeFeedScreen() {
   const reactToStory = async (storyId: string, reaction: string) => {
     try {
       await apiRequest(`/stories/${storyId}/react`, { method: 'POST', body: { reaction } });
-      Alert.alert('Reaksi Terkirim', `Reaksi ${reaction} dikirim ke cerita ini!`);
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Gagal mengirim reaksi.');
     }
@@ -136,7 +135,6 @@ export default function HomeFeedScreen() {
         body: { message: storyReplyText.trim() },
       });
       setStoryReplyText('');
-      Alert.alert('Terkirim', 'Balasan cerita berhasil dikirim ke Pesan!');
     } catch (err: any) {
       Alert.alert('Gagal', err?.message || 'Tidak bisa membalas cerita ini.');
     } finally {

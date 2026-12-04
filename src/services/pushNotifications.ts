@@ -4,6 +4,8 @@ import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { apiRequest } from '@/api/client';
 
+export const REALTIME_CHANNEL_ID = 'nuvora-realtime';
+
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
@@ -13,20 +15,29 @@ Notifications.setNotificationHandler({
 });
 
 /**
- * Registers device push token for Android (FCM via Expo) and iOS (APNs via Expo).
- * Lock-screen privacy: backend sends generic alert summaries, never private message bodies.
+ * Configures high-priority Android Notification Channels & registers Expo Push Token
+ * so notifications & messages arrive immediately in real time even when app is closed.
  */
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
-  if (!Device.isDevice) {
-    return null;
-  }
-
   if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(REALTIME_CHANNEL_ID, {
+      name: 'NUVORA Realtime Alerts & Messages',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 220, 140, 220],
+      enableVibrate: true,
+      enableLights: true,
+      lightColor: '#8067EB',
+      sound: 'default',
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      bypassDnd: false,
+    }).catch(() => {});
+
     await Notifications.setNotificationChannelAsync('nuvora-default', {
       name: 'NUVORA Notifications',
-      importance: Notifications.AndroidImportance.DEFAULT,
+      importance: Notifications.AndroidImportance.HIGH,
       lightColor: '#8067EB',
-    });
+      sound: 'default',
+    }).catch(() => {});
   }
 
   const { status: existingStatus } = await Notifications.getPermissionsAsync();
@@ -39,8 +50,15 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     return null;
   }
 
+  if (!Device.isDevice) {
+    return null;
+  }
+
   try {
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId;
+    const projectId =
+      Constants.expoConfig?.extra?.eas?.projectId ||
+      (Constants as any).easConfig?.projectId ||
+      undefined;
     const tokenObj = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
     const pushToken = tokenObj.data;
 

@@ -101,7 +101,6 @@ export default function IdentityStudioScreen() {
       await refreshMe();
       setNewAvatar(null);
       setNewCover(null);
-      Alert.alert('Tersimpan', 'Foto profil/GIF, cover, dan pengaturan Identity Studio berhasil diperbarui!');
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Unable to save profile.');
     } finally {

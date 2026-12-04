@@ -50,7 +50,6 @@ export default function ExploreScreen() {
   const sendFriendReq = async (userId: string) => {
     try {
       await apiRequest('/friends/request', { method: 'POST', body: { user_id: userId } });
-      Alert.alert('Friend Request', 'Permintaan pertemanan terkirim!');
     } catch (err: any) {
       Alert.alert('Notice', err?.message || 'Tidak bisa mengirim permintaan pertemanan.');
     }

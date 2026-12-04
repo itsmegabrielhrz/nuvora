@@ -56,7 +56,6 @@ export default function PrivacyCenterScreen() {
         },
       });
       await refreshMe();
-      Alert.alert('Privacy Saved', 'Pengaturan privasi Anda telah diterapkan.');
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     } finally {

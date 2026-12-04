@@ -19,18 +19,24 @@ import {
   Shield,
   Sun,
 } from 'lucide-react-native';
+import { apiRequest } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { StyledName } from '@/components/StyledName';
 import { SwipeTabView } from '@/components/SwipeTabView';
 import { useAppStore } from '@/store/useAppStore';
-import { Radius, useNuvoraTheme } from '@/theme/tokens';
+import { Radius, THEME_OPTIONS, ThemePreference, useNuvoraTheme } from '@/theme/tokens';
 
 export default function MenuHubScreen() {
-  const { user, theme, unreadNotifs, unreadMessages, logout } = useAppStore();
+  const { user, theme, setTheme, unreadNotifs, unreadMessages, logout } = useAppStore();
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
   if (!user) return null;
+
+  const pickTheme = (next: ThemePreference) => {
+    setTheme(next);
+    apiRequest('/settings', { method: 'POST', body: { theme: next } }).catch(() => {});
+  };
 
   const gridShortcuts = [
     { label: 'Live Studio', desc: 'Live Kamera & Game', Icon: Radio, route: '/live', badge: 0 },
@@ -75,6 +81,36 @@ export default function MenuHubScreen() {
           </View>
           <ChevronRight size={20} color={palette.muted} />
         </Pressable>
+
+        {/* Quick Theme Switcher (Dark / Light / Cyber / Cartoon / System) */}
+        <View style={{ marginBottom: 14 }}>
+          <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '700', marginBottom: 8 }}>Pilih Tema Tampilan</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {THEME_OPTIONS.map((opt) => {
+              const active = theme === opt.key;
+              return (
+                <Pressable
+                  key={opt.key}
+                  onPress={() => pickTheme(opt.key)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 7,
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: Radius.pill,
+                    backgroundColor: active ? palette.violetSoft : palette.surface,
+                    borderWidth: active ? 2 : 1,
+                    borderColor: active ? palette.violet : palette.border,
+                  }}
+                >
+                  <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: opt.previewBg, borderWidth: 2.5, borderColor: opt.previewAccent }} />
+                  <Text style={{ color: active ? palette.violet : palette.text, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
 
         {/* 2-Column Unified Feature Grid */}
         <View style={styles.grid}>

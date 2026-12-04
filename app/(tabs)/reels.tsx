@@ -218,7 +218,6 @@ export default function ReelsScreen() {
       setUploadPct(0);
       setUploadOpen(false);
       loadReels();
-      Alert.alert('Reel Published', 'Your reel is now live!');
     } catch (err: any) {
       Alert.alert('Upload Failed', err?.message || 'Unable to upload reel.');
     } finally {
@@ -245,7 +244,6 @@ export default function ReelsScreen() {
         prev.map((r) => (r.id === editReel.id ? { ...r, caption: editCaption.trim(), visibility: editVis } : r))
       );
       setEditReel(null);
-      Alert.alert('Tersimpan', 'Perubahan reel berhasil disimpan.');
     } catch (err: any) {
       Alert.alert('Gagal Edit', err?.message || 'Tidak bisa mengedit reel.');
     } finally {
@@ -261,7 +259,6 @@ export default function ReelsScreen() {
         body: { visibility },
       });
       setReels((prev) => prev.map((r) => (r.id === reel.id ? { ...r, visibility } : r)));
-      Alert.alert('Visibilitas Diperbarui', `Visibilitas reel diubah ke ${visibility}.`);
     } catch (err: any) {
       Alert.alert('Gagal', err?.message || 'Tidak bisa mengubah visibilitas.');
     }
@@ -280,7 +277,6 @@ export default function ReelsScreen() {
             }
             await apiRequest(`/reels/${reel.id}/archive`, { method: 'POST' });
             setReels((prev) => prev.filter((r) => r.id !== reel.id));
-            Alert.alert('Diarsipkan', 'Reel telah dipindahkan ke arsip.');
           } catch (err: any) {
             Alert.alert('Gagal', err?.message || 'Tidak bisa mengarsipkan reel.');
           }
@@ -303,7 +299,6 @@ export default function ReelsScreen() {
             }
             await apiRequest(`/reels/${id}/delete`, { method: 'POST' });
             setReels((prev) => prev.filter((r) => r.id !== id));
-            Alert.alert('Berhasil', 'Video reel berhasil dihapus.');
           } catch (err: any) {
             Alert.alert('Gagal', err?.message || 'Tidak bisa menghapus reel.');
           }

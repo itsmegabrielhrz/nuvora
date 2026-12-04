@@ -3,7 +3,7 @@
     "name": "NUVORA",
     "slug": "nuvora",
     "owner": "gabrielhrz",
-    "version": "1.8.2",
+    "version": "1.9.0",
     "jsEngine": "hermes",
     "orientation": "portrait",
     "scheme": "nuvora",
@@ -28,7 +28,7 @@
     },
     "android": {
       "package": "dev.mierunai.nuvora",
-      "versionCode": 10802,
+      "versionCode": 10900,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#11131B"
