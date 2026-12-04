@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { BrandColors } from '@/theme/tokens';
 
@@ -9,28 +9,36 @@ interface AvatarProps {
 }
 
 export function Avatar({ uri, name, size = 40 }: AvatarProps) {
-  const initials = (name || 'N')
-    .replace(/[^a-zA-Z0-9 ]/g, '')
-    .trim()
-    .slice(0, 2)
-    .toUpperCase() || 'N';
+  const [failed, setFailed] = useState(false);
 
-  if (uri) {
+  useEffect(() => {
+    setFailed(false);
+  }, [uri]);
+
+  const initials =
+    (name || 'N')
+      .replace(/[^a-zA-Z0-9 ]/g, '')
+      .trim()
+      .slice(0, 2)
+      .toUpperCase() || 'N';
+
+  if (uri && !failed) {
     return (
       <Image
         source={{ uri }}
-        style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: BrandColors.surfaceDarkElevated }}
+        onError={() => setFailed(true)}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: BrandColors.surfaceDarkElevated,
+        }}
       />
     );
   }
 
   return (
-    <View
-      style={[
-        styles.fallback,
-        { width: size, height: size, borderRadius: size / 2 },
-      ]}
-    >
+    <View style={[styles.fallback, { width: size, height: size, borderRadius: size / 2 }]}>
       <Text style={[styles.initials, { fontSize: Math.max(12, Math.round(size * 0.36)) }]}>{initials}</Text>
     </View>
   );

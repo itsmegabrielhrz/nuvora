@@ -1,12 +1,12 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { Compass, Home, Layers, MessageCircle, User } from 'lucide-react-native';
+import { Bell, Compass, Film, Home, Layers, MessageCircle, User } from 'lucide-react-native';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
 import { useNuvoraTheme } from '@/theme/tokens';
 
 export default function TabsLayout() {
-  const { theme, locale, unreadMessages } = useAppStore();
+  const { theme, locale, unreadMessages, unreadNotifs } = useAppStore();
   const palette = useNuvoraTheme(theme);
 
   return (
@@ -32,16 +32,17 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="explore"
+        name="reels"
         options={{
-          title: t(locale, 'explore'),
-          tabBarIcon: ({ color, size }) => <Compass color={color} size={size} />,
+          title: t(locale, 'reels'),
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => <Film color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="communities"
         options={{
-          title: t(locale, 'communities'),
+          title: t(locale, 'groups'),
           tabBarIcon: ({ color, size }) => <Layers color={color} size={size} />,
         }}
       />
@@ -51,6 +52,21 @@ export default function TabsLayout() {
           title: t(locale, 'messages'),
           tabBarBadge: unreadMessages > 0 ? unreadMessages : undefined,
           tabBarIcon: ({ color, size }) => <MessageCircle color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="explore"
+        options={{
+          title: t(locale, 'explore'),
+          tabBarIcon: ({ color, size }) => <Compass color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="alerts"
+        options={{
+          title: t(locale, 'alerts'),
+          tabBarBadge: unreadNotifs > 0 ? unreadNotifs : undefined,
+          tabBarIcon: ({ color, size }) => <Bell color={color} size={size} />,
         }}
       />
       <Tabs.Screen

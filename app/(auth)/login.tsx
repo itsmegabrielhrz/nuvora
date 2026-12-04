@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,20 +11,46 @@ import {
   View,
 } from 'react-native';
 import { Link } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import * as Google from 'expo-auth-session/providers/google';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Sparkles } from 'lucide-react-native';
-import { getApiBaseUrl } from '@/api/client';
+import { Globe, Sparkles } from 'lucide-react-native';
+import { apiRequest, getApiBaseUrl } from '@/api/client';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 
+WebBrowser.maybeCompleteAuthSession();
+
 export default function LoginScreen() {
-  const { login, theme, locale } = useAppStore();
+  const { login, loginWithGoogle, theme, locale } = useAppStore();
   const palette = useNuvoraTheme(theme);
 
   const [identity, setIdentity] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleCfg, setGoogleCfg] = useState({ web: '', android: '', ios: '' });
+
+  useEffect(() => {
+    apiRequest<{ web_client_id: string; android_client_id: string; ios_client_id: string }>('/auth/google-config')
+      .then((c) => setGoogleCfg({ web: c.web_client_id || '', android: c.android_client_id || '', ios: c.ios_client_id || '' }))
+      .catch(() => {});
+  }, []);
+
+  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
+    clientId: googleCfg.web || 'placeholder-web-client-id.apps.googleusercontent.com',
+    androidClientId: googleCfg.android || googleCfg.web || undefined,
+    iosClientId: googleCfg.ios || googleCfg.web || undefined,
+  });
+
+  useEffect(() => {
+    if (response?.type === 'success' && response.params?.id_token) {
+      setLoading(true);
+      loginWithGoogle(response.params.id_token)
+        .catch((err: any) => Alert.alert('Google Sign-In Failed', err?.message || 'Unable to sign in with Google.'))
+        .finally(() => setLoading(false));
+    }
+  }, [response, loginWithGoogle]);
 
   const handleSubmit = async () => {
     if (!identity.trim() || !password) {
@@ -41,12 +67,20 @@ export default function LoginScreen() {
     }
   };
 
+  const handleGooglePress = () => {
+    if (!googleCfg.web && !googleCfg.android && !googleCfg.ios) {
+      Alert.alert(
+        'Google Sign-In Setup Needed',
+        'Admin needs to add Google OAuth Client ID in Web Admin Panel -> Platform Settings.'
+      );
+      return;
+    }
+    promptAsync();
+  };
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.bg }]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.container}
-      >
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.container}>
         <View style={styles.brandHeader}>
           <View style={[styles.logoBox, { backgroundColor: palette.violet }]}>
             <Sparkles size={28} color="#FFFFFF" />
@@ -72,7 +106,7 @@ export default function LoginScreen() {
             value={password}
             onChangeText={setPassword}
             secureTextEntry
-            placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+            placeholder="Enter your password"
             placeholderTextColor={palette.muted}
             style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
           />
@@ -83,6 +117,15 @@ export default function LoginScreen() {
             style={[styles.primaryBtn, { backgroundColor: palette.violet, opacity: loading ? 0.7 : 1 }]}
           >
             {loading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.primaryBtnText}>{t(locale, 'signIn')}</Text>}
+          </Pressable>
+
+          <Pressable
+            onPress={handleGooglePress}
+            disabled={loading || !request}
+            style={[styles.googleBtn, { backgroundColor: palette.elevated, borderColor: palette.border }]}
+          >
+            <Globe size={18} color={palette.text} />
+            <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>Continue with Google</Text>
           </Pressable>
 
           <View style={styles.footerRow}>
@@ -113,6 +156,16 @@ const styles = StyleSheet.create({
   input: { borderRadius: Radius.md, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
   primaryBtn: { marginTop: 20, borderRadius: Radius.pill, paddingVertical: 14, alignItems: 'center' },
   primaryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+  googleBtn: {
+    marginTop: 12,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
   footerRow: { flexDirection: 'row', justifyContent: 'center', marginTop: 18 },
   serverHint: { textAlign: 'center', fontSize: 11, marginTop: 18 },
 });

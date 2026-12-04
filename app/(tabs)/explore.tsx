@@ -101,11 +101,13 @@ export default function ExploreScreen() {
               <Text style={[styles.sectionTitle, { color: palette.text }]}>Circle Discovery</Text>
               {people.slice(0, 6).map((p) => (
                 <View key={p.user_id} style={[styles.personRow, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                  <Avatar uri={p.avatar_url} name={p.display_name} size={40} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: palette.text, fontWeight: '700' }}>{p.display_name}</Text>
-                    <Text style={{ color: palette.muted, fontSize: 12 }}>@{p.username} · {p.followers_count} followers</Text>
-                  </View>
+                  <Pressable onPress={() => router.push(`/user/${p.username}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                    <Avatar uri={p.avatar_url} name={p.display_name} size={40} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: palette.text, fontWeight: '700' }}>{p.display_name}</Text>
+                      <Text style={{ color: palette.muted, fontSize: 12 }}>@{p.username} · {p.followers_count} followers</Text>
+                    </View>
+                  </Pressable>
                   <Pressable
                     onPress={() => toggleFollow(p.user_id)}
                     style={[styles.followBtn, { backgroundColor: p.is_following ? palette.elevated : palette.violet }]}

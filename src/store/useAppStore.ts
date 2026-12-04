@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { create } from 'zustand';
-import { apiRequest, getStoredToken, setStoredToken } from '@/api/client';
+import { ApiError, apiRequest, getCachedUser, getStoredToken, setCachedUser, setStoredToken } from '@/api/client';
 import { Locale } from '@/i18n';
 import { ThemePreference } from '@/theme/tokens';
 import { UserProfile } from '@/types/models';
@@ -14,6 +14,7 @@ interface AppState {
   unreadMessages: number;
   bootstrap: () => Promise<void>;
   login: (identity: string, password: string) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   register: (payload: {
     email: string;
     username: string;
@@ -23,6 +24,7 @@ interface AppState {
   }) => Promise<void>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
+  setUnreadNotifs: (n: number) => void;
   setTheme: (theme: ThemePreference) => void;
   setLocale: (locale: Locale) => void;
 }
@@ -41,12 +43,25 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ hydrated: true, user: null });
       return;
     }
+
+    // Immediately restore cached user so app opens logged-in without bouncing to login screen
+    const cached = await getCachedUser<UserProfile>();
+    if (cached) {
+      set({
+        hydrated: true,
+        user: cached,
+        theme: cached.theme || 'system',
+        locale: cached.locale || 'en',
+      });
+    }
+
     try {
       const res = await apiRequest<{
         user: UserProfile;
         unread_notifs: number;
         unread_messages: number;
       }>('/me');
+      await setCachedUser(res.user);
       set({
         hydrated: true,
         user: res.user,
@@ -55,9 +70,16 @@ export const useAppStore = create<AppState>((set, get) => ({
         unreadNotifs: res.unread_notifs || 0,
         unreadMessages: res.unread_messages || 0,
       });
-    } catch {
-      await setStoredToken(null);
-      set({ hydrated: true, user: null });
+    } catch (err: any) {
+      // ONLY log out if server explicitly rejects token with HTTP 401
+      if (err instanceof ApiError && err.status === 401) {
+        await setStoredToken(null);
+        await setCachedUser(null);
+        set({ hydrated: true, user: null });
+      } else {
+        // Keep user logged in across transient offline/network drops
+        set({ hydrated: true });
+      }
     }
   },
 
@@ -72,6 +94,25 @@ export const useAppStore = create<AppState>((set, get) => ({
       },
     });
     await setStoredToken(res.token);
+    await setCachedUser(res.user);
+    set({
+      user: res.user,
+      theme: res.user.theme || get().theme,
+      locale: res.user.locale || get().locale,
+    });
+  },
+
+  loginWithGoogle: async (idToken) => {
+    const res = await apiRequest<{ token: string; user: UserProfile }>('/auth/google', {
+      method: 'POST',
+      body: {
+        id_token: idToken,
+        platform: Platform.OS === 'ios' ? 'ios' : 'android',
+        device_name: `NUVORA ${Platform.OS.toUpperCase()}`,
+      },
+    });
+    await setStoredToken(res.token);
+    await setCachedUser(res.user);
     set({
       user: res.user,
       theme: res.user.theme || get().theme,
@@ -89,6 +130,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       },
     });
     await setStoredToken(res.token);
+    await setCachedUser(res.user);
     set({ user: res.user });
   },
 
@@ -99,6 +141,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       // Ignore network errors during sign-out
     }
     await setStoredToken(null);
+    await setCachedUser(null);
     set({ user: null, unreadNotifs: 0, unreadMessages: 0 });
   },
 
@@ -108,6 +151,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       unread_notifs: number;
       unread_messages: number;
     }>('/me');
+    await setCachedUser(res.user);
     set({
       user: res.user,
       unreadNotifs: res.unread_notifs || 0,
@@ -115,6 +159,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  setUnreadNotifs: (n) => set({ unreadNotifs: n }),
   setTheme: (theme) => set({ theme }),
   setLocale: (locale) => set({ locale }),
 }));

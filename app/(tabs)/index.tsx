@@ -14,9 +14,10 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { ResizeMode, Video } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
-import { Bell, Image as ImageIcon, Plus, Send, X } from 'lucide-react-native';
-import { apiRequest } from '@/api/client';
+import { Bell, Image as ImageIcon, Plus, Send, Trash2, X } from 'lucide-react-native';
+import { apiRequest, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
 import { t } from '@/i18n';
@@ -24,8 +25,13 @@ import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { PostItem, StoryItem } from '@/types/models';
 
+interface SelectedMedia {
+  uri: string;
+  type: 'image' | 'video';
+}
+
 export default function HomeFeedScreen() {
-  const { theme, locale, unreadNotifs } = useAppStore();
+  const { user, theme, locale, unreadNotifs } = useAppStore();
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
@@ -35,33 +41,49 @@ export default function HomeFeedScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Composer Modal
+  // Facebook-style Post Composer Modal
   const [composerOpen, setComposerOpen] = useState(false);
   const [content, setContent] = useState('');
   const [visibility, setVisibility] = useState<'public' | 'friends' | 'private'>('public');
-  const [pickedImage, setPickedImage] = useState<string | null>(null);
+  const [mediaItems, setMediaItems] = useState<SelectedMedia[]>([]);
+  const [uploadPct, setUploadPct] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+
+  // Create Story / Status Modal
+  const [storyComposerOpen, setStoryComposerOpen] = useState(false);
+  const [storyCaption, setStoryCaption] = useState('');
+  const [storyMedia, setStoryMedia] = useState<SelectedMedia | null>(null);
+  const [storyBg, setStoryBg] = useState('#8067EB');
+  const [storySaving, setStorySaving] = useState(false);
 
   // Story Viewer Modal
   const [activeStory, setActiveStory] = useState<StoryItem | null>(null);
 
-  const loadFeed = useCallback(async (showLoader = false) => {
-    if (showLoader) setLoading(true);
-    try {
-      const res = await apiRequest<{ posts: PostItem[]; stories: StoryItem[] }>(`/feed?tab=${tab}&page=1`);
-      setPosts(res.posts || []);
-      setStories(res.stories || []);
-    } catch (err: any) {
-      Alert.alert('Feed Error', err?.message || 'Unable to load feed.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [tab]);
+  const loadFeed = useCallback(
+    async (showLoader = false) => {
+      if (!user) return; // Prevents "Authentication required" popup while redirecting to login
+      if (showLoader) setLoading(true);
+      try {
+        const res = await apiRequest<{ posts: PostItem[]; stories: StoryItem[] }>(`/feed?tab=${tab}&page=1`);
+        setPosts(res.posts || []);
+        setStories(res.stories || []);
+      } catch (err: any) {
+        if (err?.status !== 401) {
+          Alert.alert('Feed Error', err?.message || 'Unable to load feed.');
+        }
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [tab, user]
+  );
 
   useEffect(() => {
-    loadFeed(true);
-  }, [loadFeed]);
+    if (user) {
+      loadFeed(true);
+    }
+  }, [loadFeed, user]);
 
   const handleReact = async (postId: string, type: string) => {
     try {
@@ -90,35 +112,62 @@ export default function HomeFeedScreen() {
     }
   };
 
+  const handleRepost = async (postId: string) => {
+    Alert.alert('Share Post', 'Share / repost this to your feed?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Share',
+        onPress: async () => {
+          try {
+            await apiRequest('/posts', { method: 'POST', body: { repost_of_id: postId, content: '', visibility: 'public' } });
+            loadFeed(false);
+          } catch (err: any) {
+            Alert.alert('Share Failed', err?.message);
+          }
+        },
+      },
+    ]);
+  };
+
   const pickMedia = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
+      mediaTypes: ['images', 'videos'],
+      allowsMultipleSelection: true,
+      selectionLimit: 4,
       quality: 0.85,
     });
-    if (!res.canceled && res.assets[0]) {
-      setPickedImage(res.assets[0].uri);
+    if (!res.canceled && res.assets.length > 0) {
+      const picked: SelectedMedia[] = res.assets.map((a) => ({
+        uri: a.uri,
+        type: a.type === 'video' ? 'video' : 'image',
+      }));
+      setMediaItems((prev) => [...prev, ...picked].slice(0, 4));
     }
   };
 
   const publishPost = async () => {
-    if (!content.trim() && !pickedImage) return;
+    if (!content.trim() && mediaItems.length === 0) return;
     setSubmitting(true);
+    setUploadPct(0);
     try {
-      if (pickedImage) {
+      if (mediaItems.length > 0) {
         const fd = new FormData();
         fd.append('content', content.trim());
         fd.append('visibility', visibility);
-        fd.append('media', {
-          uri: pickedImage,
-          name: 'upload.jpg',
-          type: 'image/jpeg',
-        } as any);
-        await apiRequest('/posts', { method: 'POST', body: fd, isMultipart: true });
+        mediaItems.forEach((m, i) => {
+          fd.append('media[]', {
+            uri: m.uri,
+            name: m.type === 'video' ? `video_${i}.mp4` : `photo_${i}.jpg`,
+            type: m.type === 'video' ? 'video/mp4' : 'image/jpeg',
+          } as any);
+        });
+        await uploadWithProgress('/posts', fd, setUploadPct);
       } else {
         await apiRequest('/posts', { method: 'POST', body: { content: content.trim(), visibility } });
       }
       setContent('');
-      setPickedImage(null);
+      setMediaItems([]);
+      setUploadPct(0);
       setComposerOpen(false);
       loadFeed(false);
     } catch (err: any) {
@@ -127,6 +176,45 @@ export default function HomeFeedScreen() {
       setSubmitting(false);
     }
   };
+
+  const pickStoryMedia = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 0.85 });
+    if (!res.canceled && res.assets[0]) {
+      setStoryMedia({ uri: res.assets[0].uri, type: res.assets[0].type === 'video' ? 'video' : 'image' });
+    }
+  };
+
+  const publishStory = async () => {
+    if (!storyCaption.trim() && !storyMedia) {
+      Alert.alert('Empty Status', 'Write a status or pick a photo/video.');
+      return;
+    }
+    setStorySaving(true);
+    try {
+      const fd = new FormData();
+      fd.append('caption', storyCaption.trim());
+      fd.append('bg_gradient', `linear-gradient(135deg,${storyBg},#48D9C1)`);
+      fd.append('privacy', 'public');
+      if (storyMedia) {
+        fd.append('media', {
+          uri: storyMedia.uri,
+          name: storyMedia.type === 'video' ? 'story.mp4' : 'story.jpg',
+          type: storyMedia.type === 'video' ? 'video/mp4' : 'image/jpeg',
+        } as any);
+      }
+      await apiRequest('/stories', { method: 'POST', body: fd, isMultipart: true });
+      setStoryCaption('');
+      setStoryMedia(null);
+      setStoryComposerOpen(false);
+      loadFeed(false);
+    } catch (err: any) {
+      Alert.alert('Story Failed', err?.message);
+    } finally {
+      setStorySaving(false);
+    }
+  };
+
+  if (!user) return null;
 
   return (
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
@@ -146,7 +234,6 @@ export default function HomeFeedScreen() {
         }
         ListHeaderComponent={
           <View>
-            {/* Quick Top Action Bar */}
             <View style={styles.topRow}>
               <View style={styles.tabsRow}>
                 {(['for_you', 'following', 'friends'] as const).map((key) => {
@@ -167,7 +254,7 @@ export default function HomeFeedScreen() {
                 })}
               </View>
               <Pressable
-                onPress={() => router.push('/notifications')}
+                onPress={() => router.push('/(tabs)/alerts')}
                 style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}
                 accessibilityLabel="Notifications"
               >
@@ -175,21 +262,40 @@ export default function HomeFeedScreen() {
               </Pressable>
             </View>
 
-            {/* 24-Hour Stories Strip */}
-            {stories.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.storiesRow}>
-                {stories.map((st) => (
-                  <Pressable key={st.id} onPress={() => setActiveStory(st)} style={styles.storyItem}>
-                    <View style={[styles.storyRing, { borderColor: st.has_viewed ? palette.border : palette.mint }]}>
-                      <Avatar uri={st.avatar_url} name={st.display_name} size={52} />
-                    </View>
-                    <Text style={[styles.storyName, { color: palette.text }]} numberOfLines={1}>
-                      {st.display_name}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            )}
+            {/* 24-Hour Stories / Status Strip */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.storiesRow}>
+              <Pressable onPress={() => setStoryComposerOpen(true)} style={styles.storyItem}>
+                <View style={[styles.storyRing, { borderColor: palette.violet, borderStyle: 'dashed' }]}>
+                  <View style={[styles.addStoryCircle, { backgroundColor: palette.violetSoft }]}>
+                    <Plus size={22} color={palette.violet} />
+                  </View>
+                </View>
+                <Text style={[styles.storyName, { color: palette.text }]} numberOfLines={1}>
+                  Buat Status
+                </Text>
+              </Pressable>
+
+              {stories.map((st) => (
+                <Pressable key={st.id} onPress={() => setActiveStory(st)} style={styles.storyItem}>
+                  <View style={[styles.storyRing, { borderColor: st.has_viewed ? palette.border : palette.mint }]}>
+                    <Avatar uri={st.avatar_url} name={st.display_name} size={52} />
+                  </View>
+                  <Text style={[styles.storyName, { color: palette.text }]} numberOfLines={1}>
+                    {st.display_name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            {/* Quick Composer Trigger Bar */}
+            <Pressable
+              onPress={() => setComposerOpen(true)}
+              style={[styles.quickCompose, { backgroundColor: palette.surface, borderColor: palette.border }]}
+            >
+              <Avatar uri={user.avatar_url} name={user.display_name} size={36} />
+              <Text style={{ color: palette.muted, flex: 1, fontSize: 14 }}>{t(locale, 'composePlaceholder')}</Text>
+              <ImageIcon size={20} color={palette.mint} />
+            </Pressable>
           </View>
         }
         ListEmptyComponent={
@@ -207,73 +313,150 @@ export default function HomeFeedScreen() {
             palette={palette}
             onReact={handleReact}
             onBookmark={handleBookmark}
+            onRepost={handleRepost}
             onOpen={(id) => router.push(`/post/${id}`)}
+            onOpenProfile={(uname) => router.push(`/user/${uname}`)}
           />
         )}
       />
 
-      {/* Floating Compose Button */}
-      <Pressable
-        onPress={() => setComposerOpen(true)}
-        style={[styles.fab, { backgroundColor: palette.violet }]}
-        accessibilityLabel="Create new post"
-      >
-        <Plus size={24} color="#FFFFFF" />
-      </Pressable>
+      {/* Facebook-style Post Composer Modal */}
+      <Modal visible={composerOpen} animationType="slide">
+        <View style={[styles.fbModal, { backgroundColor: palette.bg }]}>
+          <View style={[styles.fbHeader, { borderBottomColor: palette.border, backgroundColor: palette.surface }]}>
+            <Pressable onPress={() => setComposerOpen(false)}>
+              <X size={24} color={palette.text} />
+            </Pressable>
+            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>Postingan Baru</Text>
+            <Pressable
+              onPress={publishPost}
+              disabled={submitting}
+              style={[styles.publishBtn, { backgroundColor: palette.violet, opacity: submitting ? 0.6 : 1 }]}
+            >
+              <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 13 }}>{submitting ? `${uploadPct}%` : t(locale, 'publish')}</Text>
+            </Pressable>
+          </View>
 
-      {/* Post Composer Modal */}
-      <Modal visible={composerOpen} animationType="slide" transparent>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalSheet, { backgroundColor: palette.surface }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: palette.text }]}>New Post</Text>
-              <Pressable onPress={() => setComposerOpen(false)}>
-                <X size={22} color={palette.muted} />
-              </Pressable>
+          <ScrollView contentContainerStyle={{ padding: 16 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+              <Avatar uri={user.avatar_url} name={user.display_name} size={44} />
+              <View>
+                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 15 }}>{user.display_name}</Text>
+                <Pressable
+                  onPress={() => setVisibility(visibility === 'public' ? 'friends' : visibility === 'friends' ? 'private' : 'public')}
+                  style={[styles.audiencePill, { backgroundColor: palette.elevated }]}
+                >
+                  <Text style={{ color: palette.text, fontSize: 12, fontWeight: '600' }}>{visibility.toUpperCase()}</Text>
+                </Pressable>
+              </View>
             </View>
 
             <TextInput
               value={content}
               onChangeText={setContent}
               multiline
-              numberOfLines={4}
               placeholder={t(locale, 'composePlaceholder')}
               placeholderTextColor={palette.muted}
-              style={[styles.textarea, { backgroundColor: palette.elevated, color: palette.text }]}
+              style={{ color: palette.text, fontSize: 17, minHeight: 96, textAlignVertical: 'top' }}
             />
 
-            {pickedImage && (
-              <Image source={{ uri: pickedImage }} style={{ width: '100%', height: 160, borderRadius: 12, marginTop: 10 }} />
+            {/* Facebook-style Media Preview with Overlay Actions */}
+            {mediaItems.length > 0 && (
+              <View style={{ gap: 10, marginTop: 10 }}>
+                {mediaItems.map((m, idx) => (
+                  <View key={m.uri + idx} style={styles.fbPreviewCard}>
+                    {m.type === 'video' ? (
+                      <Video source={{ uri: m.uri }} style={styles.fbPreviewImg} useNativeControls resizeMode={ResizeMode.COVER} />
+                    ) : (
+                      <Image source={{ uri: m.uri }} style={styles.fbPreviewImg} resizeMode="cover" />
+                    )}
+                    <View style={styles.fbOverlayTop}>
+                      {idx === 0 && (
+                        <Pressable onPress={pickMedia} style={styles.fbOverlayChip}>
+                          <ImageIcon size={15} color="#FFF" />
+                          <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }}>Tambahkan media</Text>
+                        </Pressable>
+                      )}
+                      <Pressable
+                        onPress={() => setMediaItems((prev) => prev.filter((_, i) => i !== idx))}
+                        style={styles.fbOverlayIcon}
+                      >
+                        <Trash2 size={16} color="#FFF" />
+                      </Pressable>
+                    </View>
+                  </View>
+                ))}
+              </View>
             )}
 
-            <View style={styles.composerBar}>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Pressable onPress={pickMedia} style={[styles.pill, { backgroundColor: palette.elevated, borderColor: palette.border }]}>
-                  <ImageIcon size={16} color={palette.text} />
-                </Pressable>
-                <Pressable
-                  onPress={() => setVisibility(visibility === 'public' ? 'friends' : visibility === 'friends' ? 'private' : 'public')}
-                  style={[styles.pill, { backgroundColor: palette.elevated, borderColor: palette.border }]}
-                >
-                  <Text style={{ color: palette.text, fontSize: 12, fontWeight: '600' }}>{visibility.toUpperCase()}</Text>
-                </Pressable>
+            {submitting && uploadPct > 0 && (
+              <View style={{ marginTop: 14 }}>
+                <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 6 }}>Uploading media... {uploadPct}%</Text>
+                <View style={{ height: 8, borderRadius: 99, backgroundColor: palette.elevated, overflow: 'hidden' }}>
+                  <View style={{ height: 8, width: `${uploadPct}%`, backgroundColor: palette.violet }} />
+                </View>
               </View>
+            )}
+          </ScrollView>
 
-              <Pressable
-                onPress={publishPost}
-                disabled={submitting}
-                style={[styles.publishBtn, { backgroundColor: palette.violet }]}
-              >
-                {submitting ? (
-                  <ActivityIndicator size="small" color="#FFF" />
-                ) : (
-                  <>
-                    <Send size={15} color="#FFF" />
-                    <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 13 }}>{t(locale, 'publish')}</Text>
-                  </>
-                )}
+          <View style={[styles.fbFooter, { borderTopColor: palette.border, backgroundColor: palette.surface }]}>
+            <Pressable onPress={pickMedia} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <ImageIcon size={22} color={palette.mint} />
+              <Text style={{ color: palette.text, fontWeight: '700' }}>Tambahkan Foto / Video</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Create Story / Status Modal */}
+      <Modal visible={storyComposerOpen} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalSheet, { backgroundColor: palette.surface }]}>
+            <View style={styles.modalHeader}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>Buat Status (24 Jam)</Text>
+              <Pressable onPress={() => setStoryComposerOpen(false)}>
+                <X size={22} color={palette.muted} />
               </Pressable>
             </View>
+
+            <View style={{ backgroundColor: storyBg, borderRadius: 16, padding: 18, minHeight: 170, justifyContent: 'center' }}>
+              {storyMedia && storyMedia.type === 'image' && (
+                <Image source={{ uri: storyMedia.uri }} style={{ width: '100%', height: 150, borderRadius: 10, marginBottom: 10 }} />
+              )}
+              <TextInput
+                value={storyCaption}
+                onChangeText={setStoryCaption}
+                multiline
+                placeholder="Tulis status 24 jam Anda..."
+                placeholderTextColor="rgba(255,255,255,0.75)"
+                style={{ color: '#FFF', fontSize: 18, fontWeight: '600', textAlign: 'center' }}
+              />
+            </View>
+
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {['#8067EB', '#11131B', '#EC4899', '#F59E0B', '#0EA5E9'].map((hex) => (
+                  <Pressable
+                    key={hex}
+                    onPress={() => setStoryBg(hex)}
+                    style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: hex, borderWidth: storyBg === hex ? 2 : 0, borderColor: '#FFF' }}
+                  />
+                ))}
+              </View>
+              <Pressable onPress={pickStoryMedia} style={[styles.pill, { backgroundColor: palette.elevated, borderColor: palette.border }]}>
+                <ImageIcon size={16} color={palette.text} />
+                <Text style={{ color: palette.text, fontSize: 12, fontWeight: '600' }}>Media</Text>
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={publishStory}
+              disabled={storySaving}
+              style={[styles.publishBtn, { backgroundColor: palette.violet, marginTop: 16, justifyContent: 'center' }]}
+            >
+              <Send size={15} color="#FFF" />
+              <Text style={{ color: '#FFF', fontWeight: '700' }}>{storySaving ? 'Menyimpan...' : 'Bagikan Status'}</Text>
+            </Pressable>
           </View>
         </View>
       </Modal>
@@ -288,11 +471,13 @@ export default function HomeFeedScreen() {
                 <X size={22} color="#FFF" />
               </Pressable>
             </View>
-            {activeStory?.media_url && (
+            {activeStory?.media_url && activeStory.story_type === 'video' ? (
+              <Video source={{ uri: activeStory.media_url }} style={{ width: '100%', height: 280, borderRadius: 14 }} useNativeControls shouldPlay resizeMode={ResizeMode.CONTAIN} />
+            ) : activeStory?.media_url ? (
               <Image source={{ uri: activeStory.media_url }} style={{ width: '100%', height: 280, borderRadius: 14, marginBottom: 12 }} />
-            )}
-            <Text style={{ color: '#FFF', fontSize: 18, fontWeight: '600', textAlign: 'center', paddingVertical: 24 }}>
-              {activeStory?.caption || '24-hour story'}
+            ) : null}
+            <Text style={{ color: '#FFF', fontSize: 18, fontWeight: '600', textAlign: 'center', paddingVertical: 20 }}>
+              {activeStory?.caption || ''}
             </Text>
           </View>
         </View>
@@ -303,31 +488,28 @@ export default function HomeFeedScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   tabsRow: { flexDirection: 'row', gap: 6 },
   pill: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: Radius.pill, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 5 },
   iconBtn: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  storiesRow: { marginBottom: 14 },
-  storyItem: { width: 72, alignItems: 'center', marginRight: 10 },
+  storiesRow: { marginBottom: 12 },
+  storyItem: { width: 74, alignItems: 'center', marginRight: 10 },
   storyRing: { padding: 3, borderRadius: 99, borderWidth: 2.5, marginBottom: 5 },
+  addStoryCircle: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   storyName: { fontSize: 11, fontWeight: '600' },
+  quickCompose: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: Radius.lg, borderWidth: 1, marginBottom: 14 },
   emptyBox: { padding: 32, borderRadius: Radius.lg, borderWidth: 1, borderStyle: 'dashed', marginTop: 12 },
-  fab: {
-    position: 'absolute',
-    right: 20,
-    bottom: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-  },
+  fbModal: { flex: 1, paddingTop: 42 },
+  fbHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, borderBottomWidth: 1 },
+  fbFooter: { padding: 16, borderTopWidth: 1 },
+  audiencePill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: Radius.pill, marginTop: 3 },
+  fbPreviewCard: { position: 'relative', borderRadius: Radius.md, overflow: 'hidden', backgroundColor: '#000' },
+  fbPreviewImg: { width: '100%', height: 270 },
+  fbOverlayTop: { position: 'absolute', top: 10, left: 10, right: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  fbOverlayChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(17,19,27,0.82)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.md },
+  fbOverlayIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(17,19,27,0.82)', alignItems: 'center', justifyContent: 'center' },
+  publishBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 9, borderRadius: Radius.pill },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(10,12,20,0.75)', justifyContent: 'flex-end' },
   modalSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  modalTitle: { fontSize: 18, fontWeight: '700' },
-  textarea: { borderRadius: Radius.md, padding: 14, minHeight: 110, textAlignVertical: 'top', fontSize: 15 },
-  composerBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 },
-  publishBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18, paddingVertical: 10, borderRadius: Radius.pill },
 });

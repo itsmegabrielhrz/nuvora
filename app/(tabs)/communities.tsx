@@ -81,7 +81,7 @@ export default function CommunitiesScreen() {
             <ActivityIndicator color={palette.violet} style={{ marginTop: 32 }} />
           ) : (
             <Text style={{ color: palette.muted, textAlign: 'center', marginTop: 32 }}>
-              No communities yet. Create the first NUVORA circle!
+              No groups yet. Create the first NUVORA group!
             </Text>
           )
         }
@@ -93,7 +93,7 @@ export default function CommunitiesScreen() {
                 <Text style={{ color: palette.mint, fontSize: 11, fontWeight: '700' }}>{item.privacy.toUpperCase()}</Text>
               </View>
             </View>
-            <Text style={{ color: palette.muted, marginVertical: 8 }}>{item.description || 'NUVORA Community'}</Text>
+            <Text style={{ color: palette.muted, marginVertical: 8 }}>{item.description || 'NUVORA Group'}</Text>
             <View style={styles.row}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                 <Users size={14} color={palette.muted} />
@@ -124,7 +124,7 @@ export default function CommunitiesScreen() {
         <View style={styles.backdrop}>
           <View style={[styles.sheet, { backgroundColor: palette.surface }]}>
             <View style={styles.row}>
-              <Text style={[styles.title, { color: palette.text }]}>Create Community</Text>
+              <Text style={[styles.title, { color: palette.text }]}>Create Group</Text>
               <Pressable onPress={() => setModalOpen(false)}>
                 <X size={22} color={palette.muted} />
               </Pressable>
@@ -132,7 +132,7 @@ export default function CommunitiesScreen() {
             <TextInput
               value={name}
               onChangeText={setName}
-              placeholder="Community Name"
+              placeholder="Group Name"
               placeholderTextColor={palette.muted}
               style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, marginTop: 14 }]}
             />

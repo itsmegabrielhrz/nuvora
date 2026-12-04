@@ -81,7 +81,7 @@ export default function RegisterScreen() {
               value={password}
               onChangeText={setPassword}
               secureTextEntry
-              placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+              placeholder="Minimum 8 characters"
               placeholderTextColor={palette.muted}
               style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
             />

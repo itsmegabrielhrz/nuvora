@@ -2,7 +2,7 @@
   "expo": {
     "name": "NUVORA",
     "slug": "nuvora",
-    "version": "1.0.0",
+    "version": "1.3.0",
     "orientation": "portrait",
     "scheme": "nuvora",
     "userInterfaceStyle": "automatic",
@@ -84,7 +84,8 @@
       "tsconfigPaths": true
     },
     "extra": {
-      "apiUrl": "https://mierunai.dev/api/v1"
+      "apiUrl": "https://mierunai.dev/api/v1",
+      "updateUrl": "https://mierunai.dev/api/nuvora.php"
     }
   }
 }

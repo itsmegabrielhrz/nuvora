@@ -7,11 +7,14 @@ import {
   BarChart3,
   Bell,
   ChevronRight,
+  Crown,
   Globe,
   LogOut,
   Moon,
   Palette,
+  Settings,
   Sun,
+  Users,
 } from 'lucide-react-native';
 import { Avatar } from '@/components/Avatar';
 import { t } from '@/i18n';
@@ -29,11 +32,14 @@ export default function ProfileScreen() {
   const xpPct = Math.min(100, Math.round(((user.total_xp % 150) / 150) * 100));
 
   const menuItems = [
+    { label: t(locale, 'friends'), Icon: Users, route: '/friends' },
     { label: t(locale, 'identityStudio'), Icon: Palette, route: '/identity-studio' },
     { label: t(locale, 'moodspace'), Icon: Sun, route: '/moodspace' },
     { label: t(locale, 'memoryLane'), Icon: Archive, route: '/memory-lane' },
     { label: t(locale, 'creatorSpace'), Icon: BarChart3, route: '/creator-space' },
+    { label: t(locale, 'subscription'), Icon: Crown, route: '/subscription' },
     { label: t(locale, 'notifications'), Icon: Bell, route: '/notifications' },
+    { label: t(locale, 'settings'), Icon: Settings, route: '/settings' },
   ];
 
   const cycleTheme = () => {
