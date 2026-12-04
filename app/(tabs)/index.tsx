@@ -16,8 +16,8 @@ import {
 import { useRouter } from 'expo-router';
 import { ResizeMode, Video } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
-import { Bell, Image as ImageIcon, Plus, Send, Trash2, X } from 'lucide-react-native';
-import { apiRequest, uploadWithProgress } from '@/api/client';
+import { Image as ImageIcon, Plus, Send, Trash2, X } from 'lucide-react-native';
+import { apiRequest, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
 import { SwipeTabView } from '@/components/SwipeTabView';
@@ -32,21 +32,26 @@ interface SelectedMedia {
 }
 
 export default function HomeFeedScreen() {
-  const { user, theme, locale, unreadNotifs } = useAppStore();
+  const { user, theme, locale } = useAppStore();
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
-  const [tab, setTab] = useState<'for_you' | 'following' | 'friends'>('for_you');
+  const [tab, setTab] = useState<'for_you' | 'friends'>('for_you');
   const [posts, setPosts] = useState<PostItem[]>([]);
   const [stories, setStories] = useState<StoryItem[]>([]);
+  const [dailyPrompt, setDailyPrompt] = useState<{ tag: string; prompt: string; date: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Facebook-style Post Composer Modal
+  // Facebook-style Post Composer Modal + Optional Poll
   const [composerOpen, setComposerOpen] = useState(false);
   const [content, setContent] = useState('');
   const [visibility, setVisibility] = useState<'public' | 'friends' | 'private'>('public');
   const [mediaItems, setMediaItems] = useState<SelectedMedia[]>([]);
+  const [showPoll, setShowPoll] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOpt1, setPollOpt1] = useState('');
+  const [pollOpt2, setPollOpt2] = useState('');
   const [uploadPct, setUploadPct] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
@@ -65,9 +70,10 @@ export default function HomeFeedScreen() {
       if (!user) return; // Prevents "Authentication required" popup while redirecting to login
       if (showLoader) setLoading(true);
       try {
-        const res = await apiRequest<{ posts: PostItem[]; stories: StoryItem[] }>(`/feed?tab=${tab}&page=1`);
+        const res = await apiRequest<{ posts: PostItem[]; stories: StoryItem[]; daily_prompt?: any }>(`/feed?tab=${tab}&page=1`);
         setPosts(res.posts || []);
         setStories(res.stories || []);
+        if (res.daily_prompt) setDailyPrompt(res.daily_prompt);
       } catch (err: any) {
         if (err?.status !== 401) {
           Alert.alert('Feed Error', err?.message || 'Unable to load feed.');
@@ -151,10 +157,15 @@ export default function HomeFeedScreen() {
     setSubmitting(true);
     setUploadPct(0);
     try {
+      const pollOpts = [pollOpt1.trim(), pollOpt2.trim()].filter(Boolean);
       if (mediaItems.length > 0) {
         const fd = new FormData();
         fd.append('content', content.trim());
         fd.append('visibility', visibility);
+        if (showPoll && pollQuestion.trim() && pollOpts.length >= 2) {
+          fd.append('poll_question', pollQuestion.trim());
+          fd.append('poll_options', JSON.stringify(pollOpts));
+        }
         mediaItems.forEach((m, i) => {
           fd.append('media[]', {
             uri: m.uri,
@@ -164,10 +175,23 @@ export default function HomeFeedScreen() {
         });
         await uploadWithProgress('/posts', fd, setUploadPct);
       } else {
-        await apiRequest('/posts', { method: 'POST', body: { content: content.trim(), visibility } });
+        await apiRequest('/posts', {
+          method: 'POST',
+          body: {
+            content: content.trim(),
+            visibility,
+            ...(showPoll && pollQuestion.trim() && pollOpts.length >= 2
+              ? { poll_question: pollQuestion.trim(), poll_options: pollOpts }
+              : {}),
+          },
+        });
       }
       setContent('');
       setMediaItems([]);
+      setShowPoll(false);
+      setPollQuestion('');
+      setPollOpt1('');
+      setPollOpt2('');
       setUploadPct(0);
       setComposerOpen(false);
       loadFeed(false);
@@ -238,9 +262,9 @@ export default function HomeFeedScreen() {
           <View>
             <View style={styles.topRow}>
               <View style={styles.tabsRow}>
-                {(['for_you', 'following', 'friends'] as const).map((key) => {
+                {(['for_you', 'friends'] as const).map((key) => {
                   const active = tab === key;
-                  const label = key === 'for_you' ? t(locale, 'forYou') : key === 'following' ? t(locale, 'following') : t(locale, 'friends');
+                  const label = key === 'for_you' ? t(locale, 'forYou') : t(locale, 'friends');
                   return (
                     <Pressable
                       key={key}
@@ -255,14 +279,23 @@ export default function HomeFeedScreen() {
                   );
                 })}
               </View>
-              <Pressable
-                onPress={() => router.push('/(tabs)/alerts')}
-                style={[styles.iconBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}
-                accessibilityLabel="Notifications"
-              >
-                <Bell size={18} color={unreadNotifs > 0 ? palette.violet : palette.text} />
-              </Pressable>
             </View>
+
+            {dailyPrompt && (
+              <Pressable
+                onPress={() => {
+                  setContent(`${dailyPrompt.tag} `);
+                  setComposerOpen(true);
+                }}
+                style={[styles.quickCompose, { backgroundColor: palette.surface, borderColor: palette.mint, borderLeftWidth: 4 }]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: palette.mint, fontSize: 11, fontWeight: '800' }}>DAILY SPARK · {dailyPrompt.date}</Text>
+                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14, marginTop: 2 }}>{dailyPrompt.prompt}</Text>
+                </View>
+                <Text style={{ color: palette.violet, fontWeight: '800', fontSize: 12 }}>Jawab</Text>
+              </Pressable>
+            )}
 
             {/* 24-Hour Stories / Status Strip */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.storiesRow}>
@@ -401,12 +434,22 @@ export default function HomeFeedScreen() {
             )}
           </ScrollView>
 
-          <View style={[styles.fbFooter, { borderTopColor: palette.border, backgroundColor: palette.surface }]}>
+          <View style={[styles.fbFooter, { borderTopColor: palette.border, backgroundColor: palette.surface, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
             <Pressable onPress={pickMedia} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <ImageIcon size={22} color={palette.mint} />
-              <Text style={{ color: palette.text, fontWeight: '700' }}>Tambahkan Foto / Video</Text>
+              <Text style={{ color: palette.text, fontWeight: '700' }}>Foto / Video</Text>
+            </Pressable>
+            <Pressable onPress={() => setShowPoll((v) => !v)} style={[styles.pill, { backgroundColor: showPoll ? palette.violetSoft : palette.elevated, borderColor: showPoll ? palette.violet : palette.border }]}>
+              <Text style={{ color: showPoll ? palette.violet : palette.text, fontWeight: '700', fontSize: 12 }}>{showPoll ? 'Hapus Poll' : '+ Tambah Poll'}</Text>
             </Pressable>
           </View>
+          {showPoll && (
+            <View style={{ padding: 14, backgroundColor: palette.surface, borderTopWidth: 1, borderTopColor: palette.border, gap: 8 }}>
+              <TextInput value={pollQuestion} onChangeText={setPollQuestion} placeholder="Pertanyaan polling..." placeholderTextColor={palette.muted} style={{ backgroundColor: palette.elevated, color: palette.text, padding: 10, borderRadius: 10 }} />
+              <TextInput value={pollOpt1} onChangeText={setPollOpt1} placeholder="Pilihan 1" placeholderTextColor={palette.muted} style={{ backgroundColor: palette.elevated, color: palette.text, padding: 10, borderRadius: 10 }} />
+              <TextInput value={pollOpt2} onChangeText={setPollOpt2} placeholder="Pilihan 2" placeholderTextColor={palette.muted} style={{ backgroundColor: palette.elevated, color: palette.text, padding: 10, borderRadius: 10 }} />
+            </View>
+          )}
         </View>
       </Modal>
 
@@ -474,9 +517,9 @@ export default function HomeFeedScreen() {
               </Pressable>
             </View>
             {activeStory?.media_url && activeStory.story_type === 'video' ? (
-              <Video source={{ uri: activeStory.media_url }} style={{ width: '100%', height: 280, borderRadius: 14 }} useNativeControls shouldPlay resizeMode={ResizeMode.CONTAIN} />
+              <Video source={{ uri: resolveMediaUrl(activeStory.media_url) || activeStory.media_url }} style={{ width: '100%', height: 280, borderRadius: 14 }} useNativeControls shouldPlay resizeMode={ResizeMode.CONTAIN} />
             ) : activeStory?.media_url ? (
-              <Image source={{ uri: activeStory.media_url }} style={{ width: '100%', height: 280, borderRadius: 14, marginBottom: 12 }} />
+              <Image source={{ uri: resolveMediaUrl(activeStory.media_url) || activeStory.media_url }} style={{ width: '100%', height: 280, borderRadius: 14, marginBottom: 12 }} />
             ) : null}
             <Text style={{ color: '#FFF', fontSize: 18, fontWeight: '600', textAlign: 'center', paddingVertical: 20 }}>
               {activeStory?.caption || ''}

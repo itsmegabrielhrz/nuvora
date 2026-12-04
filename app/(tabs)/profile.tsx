@@ -7,17 +7,19 @@ import {
   BarChart3,
   Bell,
   ChevronRight,
+  Clock,
   Crown,
   Globe,
   LogOut,
   Moon,
   Palette,
   Settings,
+  Shield,
   Sun,
   Users,
 } from 'lucide-react-native';
+import { resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
-import { SwipeTabView } from '@/components/SwipeTabView';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
@@ -33,13 +35,15 @@ export default function ProfileScreen() {
   const xpPct = Math.min(100, Math.round(((user.total_xp % 150) / 150) * 100));
 
   const menuItems = [
-    { label: t(locale, 'friends'), Icon: Users, route: '/friends' },
+    { label: t(locale, 'friends'), Icon: Users, route: '/(tabs)/friends-tab' },
+    { label: 'Time Capsule', Icon: Clock, route: '/time-capsule' },
+    { label: 'Privacy Center', Icon: Shield, route: '/privacy' },
     { label: t(locale, 'identityStudio'), Icon: Palette, route: '/identity-studio' },
     { label: t(locale, 'moodspace'), Icon: Sun, route: '/moodspace' },
     { label: t(locale, 'memoryLane'), Icon: Archive, route: '/memory-lane' },
     { label: t(locale, 'creatorSpace'), Icon: BarChart3, route: '/creator-space' },
     { label: t(locale, 'subscription'), Icon: Crown, route: '/subscription' },
-    { label: t(locale, 'notifications'), Icon: Bell, route: '/notifications' },
+    { label: t(locale, 'notifications'), Icon: Bell, route: '/(tabs)/alerts' },
     { label: t(locale, 'settings'), Icon: Settings, route: '/settings' },
   ];
 
@@ -47,12 +51,13 @@ export default function ProfileScreen() {
     setTheme(theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark');
   };
 
+  const coverUri = resolveMediaUrl(user.cover_url);
+
   return (
-    <SwipeTabView currentIndex={6}>
     <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
       <View style={[styles.profileCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-        {user.cover_url ? (
-          <Image source={{ uri: user.cover_url }} style={styles.banner} resizeMode="cover" />
+        {coverUri ? (
+          <Image source={{ uri: coverUri }} style={styles.banner} resizeMode="cover" />
         ) : (
           <View style={[styles.banner, { backgroundColor: accent }]} />
         )}
@@ -76,8 +81,6 @@ export default function ProfileScreen() {
           <View style={styles.statsRow}>
             {[
               ['Posts', user.posts_count],
-              ['Followers', user.followers_count],
-              ['Following', user.following_count],
               ['Friends', user.friends_count],
             ].map(([lbl, val]) => (
               <View key={String(lbl)} style={{ alignItems: 'center' }}>
@@ -134,7 +137,6 @@ export default function ProfileScreen() {
         </Pressable>
       </View>
     </ScrollView>
-    </SwipeTabView>
   );
 }
 

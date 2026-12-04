@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
+import { resolveMediaUrl } from '@/api/client';
 import { BrandColors } from '@/theme/tokens';
 
 interface AvatarProps {
@@ -9,11 +10,12 @@ interface AvatarProps {
 }
 
 export function Avatar({ uri, name, size = 40 }: AvatarProps) {
+  const resolved = resolveMediaUrl(uri);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setFailed(false);
-  }, [uri]);
+  }, [resolved]);
 
   const initials =
     (name || 'N')
@@ -22,10 +24,10 @@ export function Avatar({ uri, name, size = 40 }: AvatarProps) {
       .slice(0, 2)
       .toUpperCase() || 'N';
 
-  if (uri && !failed) {
+  if (resolved && !failed) {
     return (
       <Image
-        source={{ uri }}
+        source={{ uri: resolved }}
         onError={() => setFailed(true)}
         style={{
           width: size,

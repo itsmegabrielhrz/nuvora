@@ -5,11 +5,8 @@ import { useRouter } from 'expo-router';
 const TAB_ORDER = [
   '/(tabs)',
   '/(tabs)/reels',
-  '/(tabs)/communities',
-  '/(tabs)/messages',
-  '/(tabs)/explore',
-  '/(tabs)/alerts',
-  '/(tabs)/profile',
+  '/(tabs)/friends-tab',
+  '/(tabs)/menu',
 ] as const;
 
 interface SwipeTabViewProps {
@@ -18,8 +15,8 @@ interface SwipeTabViewProps {
 }
 
 /**
- * Enables smooth horizontal swipe navigation across primary tabs:
- * Home <-> Reels <-> Groups <-> Messages <-> Explore <-> Alerts <-> Profile
+ * Smooth horizontal swipe navigation across the 4 primary tabs:
+ * Home <-> Reels <-> Friends <-> Menu
  */
 export function SwipeTabView({ currentIndex, children }: SwipeTabViewProps) {
   const router = useRouter();

@@ -13,10 +13,10 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ResizeMode, Video } from 'expo-av';
+import { Audio, ResizeMode, Video } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
 import { Film, Heart, MessageCircle, Plus, Send, Share2, X } from 'lucide-react-native';
-import { apiRequest, uploadWithProgress } from '@/api/client';
+import { apiRequest, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { SwipeTabView } from '@/components/SwipeTabView';
 import { useAppStore } from '@/store/useAppStore';
@@ -59,6 +59,7 @@ export default function ReelsScreen() {
   }, [user]);
 
   useEffect(() => {
+    Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
     loadReels();
   }, [loadReels]);
 
@@ -171,16 +172,25 @@ export default function ReelsScreen() {
           decelerationRate="fast"
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
-          renderItem={({ item, index }) => (
+          renderItem={({ item, index }) => {
+            const vidUrl = resolveMediaUrl(item.video_url);
+            return (
             <View style={{ height: SCREEN_H, width: '100%', backgroundColor: '#000' }}>
-              <Video
-                source={{ uri: item.video_url }}
-                style={{ width: '100%', height: '100%' }}
-                resizeMode={ResizeMode.CONTAIN}
-                isLooping
-                shouldPlay={index === activeIndex}
-                useNativeControls
-              />
+              {vidUrl ? (
+                <Video
+                  source={{ uri: vidUrl }}
+                  style={{ width: '100%', height: '100%' }}
+                  resizeMode={ResizeMode.CONTAIN}
+                  isLooping
+                  shouldPlay={index === activeIndex}
+                  isMuted={false}
+                  useNativeControls
+                />
+              ) : (
+                <View style={styles.center}>
+                  <Text style={{ color: '#A7AABC' }}>Video unavailable</Text>
+                </View>
+              )}
               <View style={styles.overlayBottom}>
                 <View style={{ flex: 1, paddingRight: 12 }}>
                   <Pressable onPress={() => router.push(`/user/${item.username}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -209,7 +219,7 @@ export default function ReelsScreen() {
                 </View>
               </View>
             </View>
-          )}
+          );}}
         />
       )}
 

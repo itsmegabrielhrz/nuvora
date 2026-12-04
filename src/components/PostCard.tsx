@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ResizeMode, Video } from 'expo-av';
 import { BadgeCheck, Bookmark, MessageCircle, Repeat2, ThumbsUp } from 'lucide-react-native';
+import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/ReactionBadge';
 import { Radius, ThemePalette } from '@/theme/tokens';
-import { PostItem } from '@/types/models';
+import { PostItem, PostPoll } from '@/types/models';
 
 interface PostCardProps {
   post: PostItem;
@@ -19,8 +20,21 @@ interface PostCardProps {
 
 export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen, onOpenProfile }: PostCardProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [localPoll, setLocalPoll] = useState<PostPoll | null>(post.poll || null);
 
   const activeObj = REACTION_LIST.find((r) => r.key === post.user_reaction);
+
+  const handleVote = async (pollId: string, optionId: string) => {
+    try {
+      const res = await apiRequest<{ poll: any }>(`/polls/${pollId}/vote`, {
+        method: 'POST',
+        body: { option_id: optionId },
+      });
+      if (res.poll) {
+        setLocalPoll((prev) => (prev ? { ...prev, ...res.poll } : res.poll));
+      }
+    } catch {}
+  };
 
   return (
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -49,13 +63,38 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
         </Pressable>
       )}
 
+      {/* NUVORA Pulse Interactive Poll */}
+      {localPoll && localPoll.options && localPoll.options.length > 0 && (
+        <View style={[styles.pollBox, { backgroundColor: palette.elevated, borderColor: palette.border }]}>
+          <Text style={{ color: palette.text, fontWeight: '700', marginBottom: 8 }}>{localPoll.question}</Text>
+          {localPoll.options.map((opt) => {
+            const pct = localPoll.total_votes > 0 ? Math.round((Number(opt.votes_count) / localPoll.total_votes) * 100) : 0;
+            const voted = localPoll.user_vote_option_id === opt.id;
+            return (
+              <Pressable
+                key={opt.id}
+                onPress={() => handleVote(localPoll.id, opt.id)}
+                style={[styles.pollOpt, { backgroundColor: palette.surface, borderColor: voted ? palette.violet : palette.border }]}
+              >
+                <View style={[styles.pollFill, { width: `${pct}%`, backgroundColor: palette.violetSoft }]} />
+                <Text style={{ color: palette.text, fontWeight: '600', fontSize: 13 }}>{opt.label}</Text>
+                <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '700' }}>{pct}%</Text>
+              </Pressable>
+            );
+          })}
+          <Text style={{ color: palette.muted, fontSize: 11, marginTop: 4 }}>{localPoll.total_votes} votes · NUVORA Pulse</Text>
+        </View>
+      )}
+
       {post.media && post.media.length > 0 && (
         <View style={styles.mediaWrap}>
-          {post.media.map((m) =>
-            m.media_type === 'video' ? (
+          {post.media.map((m) => {
+            const mediaUrl = resolveMediaUrl(m.file_url);
+            if (!mediaUrl) return null;
+            return m.media_type === 'video' ? (
               <View key={m.id} style={styles.videoBox}>
                 <Video
-                  source={{ uri: m.file_url }}
+                  source={{ uri: mediaUrl }}
                   style={styles.videoPlayer}
                   useNativeControls
                   resizeMode={ResizeMode.CONTAIN}
@@ -63,13 +102,13 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
                 />
               </View>
             ) : (
-              <Image key={m.id} source={{ uri: m.file_url }} style={styles.mediaImg} resizeMode="cover" />
-            )
-          )}
+              <Image key={m.id} source={{ uri: mediaUrl }} style={styles.mediaImg} resizeMode="cover" />
+            );
+          })}
         </View>
       )}
 
-      {/* Floating Dark Capsule Reaction Pill Bar (like Facebook) */}
+      {/* Floating Dark Capsule Reaction Pill Bar */}
       {pickerOpen && (
         <View style={styles.floatingPill}>
           {REACTION_LIST.map(({ key }) => (
@@ -139,8 +178,22 @@ const styles = StyleSheet.create({
   displayName: { fontWeight: '700', fontSize: 15 },
   meta: { fontSize: 12, marginTop: 1 },
   content: { fontSize: 15, lineHeight: 22, marginTop: 11 },
+  pollBox: { marginTop: 10, padding: 12, borderRadius: Radius.md, borderWidth: 1 },
+  pollOpt: {
+    position: 'relative',
+    overflow: 'hidden',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 6,
+  },
+  pollFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   mediaWrap: { marginTop: 10, gap: 8 },
-  mediaImg: { width: '100%', height: 250, borderRadius: Radius.md },
+  mediaImg: { width: '100%', height: 260, borderRadius: Radius.md, backgroundColor: '#191C28' },
   videoBox: { width: '100%', height: 280, borderRadius: Radius.md, overflow: 'hidden', backgroundColor: '#000000' },
   videoPlayer: { width: '100%', height: '100%' },
   floatingPill: {

@@ -27,6 +27,20 @@ export interface PostMedia {
   file_url: string;
 }
 
+export interface PollOption {
+  id: string;
+  label: string;
+  votes_count: number;
+}
+
+export interface PostPoll {
+  id: string;
+  question: string;
+  total_votes: number;
+  user_vote_option_id: string | null;
+  options: PollOption[];
+}
+
 export interface PostItem {
   id: string;
   author_id: string;
@@ -45,6 +59,7 @@ export interface PostItem {
   user_reaction: 'like' | 'love' | 'laugh' | 'wow' | 'support' | 'sad' | null;
   is_bookmarked: number | boolean;
   media: PostMedia[];
+  poll?: PostPoll | null;
   created_at: string;
 }
 

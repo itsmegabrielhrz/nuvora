@@ -146,6 +146,8 @@ export default function RootLayout() {
         <Stack.Screen name="memory-lane" options={{ title: 'Memory Lane' }} />
         <Stack.Screen name="creator-space" options={{ title: 'Creator Space' }} />
         <Stack.Screen name="subscription" options={{ title: 'NUVORA Plus' }} />
+        <Stack.Screen name="privacy" options={{ title: 'Privacy Center' }} />
+        <Stack.Screen name="time-capsule" options={{ title: 'Time Capsule' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       </Stack>
     </SafeAreaProvider>

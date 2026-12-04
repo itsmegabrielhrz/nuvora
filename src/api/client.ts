@@ -19,6 +19,28 @@ export function getApiBaseUrl(): string {
   return (fromEnv || fromExtra || DEFAULT_API).replace(/\/+$/, '');
 }
 
+export function getSiteOrigin(): string {
+  return getApiBaseUrl().replace(/\/api\/v1$/i, '');
+}
+
+/**
+ * Guarantees every uploaded avatar, post photo, cover, and reel video URL
+ * points to the live HTTPS server origin (fixing any stale domain or relative /uploads path).
+ */
+export function resolveMediaUrl(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const origin = getSiteOrigin();
+  if (trimmed.startsWith('/')) {
+    return `${origin}${trimmed}`;
+  }
+  if (/^https?:\/\/nuvora\.loc\.cc\//i.test(trimmed)) {
+    return trimmed.replace(/^https?:\/\/nuvora\.loc\.cc/i, origin);
+  }
+  return trimmed;
+}
+
 export async function getStoredToken(): Promise<string | null> {
   try {
     return await SecureStore.getItemAsync(TOKEN_KEY);

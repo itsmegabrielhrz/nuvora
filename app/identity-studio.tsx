@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, Image as ImageIcon } from 'lucide-react-native';
-import { uploadWithProgress } from '@/api/client';
+import { resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
@@ -76,8 +76,8 @@ export default function IdentityStudioScreen() {
     }
   };
 
-  const coverPreview = newCoverUri || user?.cover_url || null;
-  const avatarPreview = newAvatarUri || user?.avatar_url || null;
+  const coverPreview = newCoverUri || resolveMediaUrl(user?.cover_url);
+  const avatarPreview = newAvatarUri || resolveMediaUrl(user?.avatar_url);
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>

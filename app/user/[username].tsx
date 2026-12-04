@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { BadgeCheck, MessageCircle, UserPlus } from 'lucide-react-native';
-import { apiRequest } from '@/api/client';
+import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
 import { useAppStore } from '@/store/useAppStore';
@@ -71,20 +71,13 @@ export default function UserProfileScreen() {
 
   const p = data.profile;
   const accent = p.accent_color || palette.violet;
-
-  const toggleFollow = async () => {
-    try {
-      const res = await apiRequest<{ following: boolean }>('/follow', { method: 'POST', body: { user_id: p.user_id } });
-      setData((d: any) => ({ ...d, is_following: res.following }));
-    } catch (err: any) {
-      Alert.alert('Error', err?.message);
-    }
-  };
+  const coverUri = resolveMediaUrl(p.cover_url);
 
   const addFriend = async () => {
     try {
       await apiRequest('/friends/request', { method: 'POST', body: { user_id: p.user_id } });
-      Alert.alert('Friend Request', 'Request sent!');
+      Alert.alert('Friend Request', 'Permintaan pertemanan terkirim!');
+      load();
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }
@@ -102,8 +95,8 @@ export default function UserProfileScreen() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-        {p.cover_url ? (
-          <Image source={{ uri: p.cover_url }} style={{ height: 120, width: '100%' }} resizeMode="cover" />
+        {coverUri ? (
+          <Image source={{ uri: coverUri }} style={{ height: 120, width: '100%' }} resizeMode="cover" />
         ) : (
           <View style={{ height: 104, backgroundColor: accent }} />
         )}
@@ -121,8 +114,6 @@ export default function UserProfileScreen() {
           <View style={styles.statsRow}>
             {[
               ['Posts', p.posts_count],
-              ['Followers', p.followers_count],
-              ['Following', p.following_count],
               ['Friends', p.friends_count],
             ].map(([lbl, val]) => (
               <View key={String(lbl)} style={{ alignItems: 'center' }}>
@@ -134,18 +125,26 @@ export default function UserProfileScreen() {
 
           {!data.is_own && (
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
-              <Pressable onPress={toggleFollow} style={[styles.btn, { flex: 1, backgroundColor: data.is_following ? palette.elevated : palette.violet }]}>
-                <Text style={{ color: data.is_following ? palette.text : '#FFF', fontWeight: '700' }}>
-                  {data.is_following ? 'Following' : 'Follow'}
-                </Text>
-              </Pressable>
-              {!data.is_friend && (
-                <Pressable onPress={addFriend} style={[styles.btn, { backgroundColor: palette.elevated, paddingHorizontal: 14 }]}>
-                  <UserPlus size={17} color={palette.text} />
+              {data.is_friend ? (
+                <View style={[styles.btn, { flex: 1, backgroundColor: palette.mintSoft }]}>
+                  <Text style={{ color: palette.mint, fontWeight: '700' }}>Friends</Text>
+                </View>
+              ) : data.friendship?.status === 'pending' ? (
+                <View style={[styles.btn, { flex: 1, backgroundColor: palette.elevated }]}>
+                  <Text style={{ color: palette.muted, fontWeight: '700' }}>Request Pending</Text>
+                </View>
+              ) : data.friend_requests_closed ? (
+                <View style={[styles.btn, { flex: 1, backgroundColor: palette.elevated }]}>
+                  <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 12 }}>Permintaan Pertemanan Ditutup</Text>
+                </View>
+              ) : (
+                <Pressable onPress={addFriend} style={[styles.btn, { flex: 1, backgroundColor: palette.violet, flexDirection: 'row', gap: 6 }]}>
+                  <UserPlus size={16} color="#FFF" />
+                  <Text style={{ color: '#FFF', fontWeight: '700' }}>Add Friend</Text>
                 </Pressable>
               )}
-              <Pressable onPress={startChat} style={[styles.btn, { backgroundColor: palette.elevated, paddingHorizontal: 14 }]}>
-                <MessageCircle size={17} color={palette.text} />
+              <Pressable onPress={startChat} style={[styles.btn, { backgroundColor: palette.elevated, paddingHorizontal: 16 }]}>
+                <MessageCircle size={18} color={palette.text} />
               </Pressable>
             </View>
           )}

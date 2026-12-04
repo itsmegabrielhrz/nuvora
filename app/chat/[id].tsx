@@ -14,13 +14,14 @@ import {
 import { useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Image as ImageIcon, Send } from 'lucide-react-native';
-import { apiRequest } from '@/api/client';
+import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { ChatMessage } from '@/types/models';
 
 export default function ChatDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const { user, theme } = useAppStore();
   const palette = useNuvoraTheme(theme);
 
@@ -102,7 +103,7 @@ export default function ChatDetailScreen() {
               ]}
             >
               {item.attachment_url && item.attachment_type === 'image' && (
-                <Image source={{ uri: item.attachment_url }} style={{ width: 200, height: 150, borderRadius: 10, marginBottom: 6 }} />
+                <Image source={{ uri: resolveMediaUrl(item.attachment_url) || item.attachment_url }} style={{ width: 200, height: 150, borderRadius: 10, marginBottom: 6 }} />
               )}
               {item.body ? <Text style={{ color: mine ? '#FFF' : palette.text, fontSize: 15 }}>{item.body}</Text> : null}
               <Text style={{ color: mine ? 'rgba(255,255,255,0.75)' : palette.muted, fontSize: 11, marginTop: 4 }}>

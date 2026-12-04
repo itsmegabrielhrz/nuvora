@@ -1,0 +1,103 @@
+import React from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import {
+  Archive,
+  BadgeCheck,
+  BarChart3,
+  Bell,
+  ChevronRight,
+  Compass,
+  Crown,
+  Layers,
+  Lock,
+  LogOut,
+  MessageCircle,
+  Palette,
+  Settings,
+  Shield,
+  Sun,
+} from 'lucide-react-native';
+import { Avatar } from '@/components/Avatar';
+import { SwipeTabView } from '@/components/SwipeTabView';
+import { useAppStore } from '@/store/useAppStore';
+import { Radius, useNuvoraTheme } from '@/theme/tokens';
+
+export default function MenuHubScreen() {
+  const { user, theme, unreadNotifs, unreadMessages, logout } = useAppStore();
+  const palette = useNuvoraTheme(theme);
+  const router = useRouter();
+
+  if (!user) return null;
+
+  const gridShortcuts = [
+    { label: 'Groups', desc: 'Grup publik & privat', Icon: Layers, route: '/(tabs)/communities', badge: 0 },
+    { label: 'Explore', desc: 'Cari orang & tren', Icon: Compass, route: '/(tabs)/explore', badge: 0 },
+    { label: 'Alerts', desc: 'Notifikasi aktivitas', Icon: Bell, route: '/(tabs)/alerts', badge: unreadNotifs },
+    { label: 'Messages', desc: 'Pesan langsung & grup', Icon: MessageCircle, route: '/(tabs)/messages', badge: unreadMessages },
+    { label: 'Time Capsule', desc: 'Kapsul waktu digital', Icon: Lock, route: '/time-capsule', badge: 0 },
+    { label: 'Identity Studio', desc: 'Edit foto & tema profil', Icon: Palette, route: '/identity-studio', badge: 0 },
+    { label: 'MoodSpace', desc: 'Bagikan mood 24 jam', Icon: Sun, route: '/moodspace', badge: 0 },
+    { label: 'Memory Lane', desc: 'Arsip kenangan privat', Icon: Archive, route: '/memory-lane', badge: 0 },
+    { label: 'Creator Space', desc: 'Analitik & XP Level', Icon: BarChart3, route: '/creator-space', badge: 0 },
+    { label: 'Privacy Center', desc: 'Tutup teman & privasi DM', Icon: Shield, route: '/privacy', badge: 0 },
+    { label: 'NUVORA Plus', desc: 'Paket & benefit', Icon: Crown, route: '/subscription', badge: 0 },
+    { label: 'Settings', desc: 'Tema, bahasa & update', Icon: Settings, route: '/settings', badge: 0 },
+  ];
+
+  return (
+    <SwipeTabView currentIndex={3}>
+      <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
+        {/* Profile Shortcut Card */}
+        <Pressable
+          onPress={() => router.push('/(tabs)/profile')}
+          style={[styles.profileCard, { backgroundColor: palette.surface, borderColor: palette.border }]}
+        >
+          <Avatar uri={user.avatar_url} name={user.display_name} size={52} />
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>{user.display_name}</Text>
+              {Boolean(user.is_verified) && <BadgeCheck size={16} color={palette.mint} />}
+            </View>
+            <Text style={{ color: palette.muted, fontSize: 13 }}>@{user.username} · Lihat Profil &amp; Level {user.level}</Text>
+          </View>
+          <ChevronRight size={20} color={palette.muted} />
+        </Pressable>
+
+        {/* 2-Column Unified Feature Grid */}
+        <View style={styles.grid}>
+          {gridShortcuts.map(({ label, desc, Icon, route, badge }) => (
+            <Pressable
+              key={route}
+              onPress={() => router.push(route as any)}
+              style={[styles.tile, { backgroundColor: palette.surface, borderColor: palette.border }]}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Icon size={22} color={palette.violet} />
+                {badge > 0 && (
+                  <View style={{ backgroundColor: palette.violet, borderRadius: 99, paddingHorizontal: 7, paddingVertical: 2 }}>
+                    <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '800' }}>{badge}</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14, marginTop: 10 }}>{label}</Text>
+              <Text style={{ color: palette.muted, fontSize: 11, marginTop: 2 }} numberOfLines={1}>{desc}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Pressable onPress={logout} style={[styles.logoutBtn, { backgroundColor: palette.dangerSoft }]}>
+          <LogOut size={18} color={palette.danger} />
+          <Text style={{ color: palette.danger, fontWeight: '800', fontSize: 15 }}>Sign Out</Text>
+        </Pressable>
+      </ScrollView>
+    </SwipeTabView>
+  );
+}
+
+const styles = StyleSheet.create({
+  profileCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: Radius.lg, borderWidth: 1, marginBottom: 14 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: { width: '48.3%', padding: 14, borderRadius: Radius.lg, borderWidth: 1 },
+  logoutBtn: { marginTop: 18, paddingVertical: 14, borderRadius: Radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+});

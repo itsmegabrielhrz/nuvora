@@ -14,7 +14,6 @@ import { Hash, Search } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
-import { SwipeTabView } from '@/components/SwipeTabView';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { PostItem } from '@/types/models';
@@ -48,17 +47,16 @@ export default function ExploreScreen() {
     loadExplore('');
   }, [loadExplore]);
 
-  const toggleFollow = async (userId: string) => {
+  const sendFriendReq = async (userId: string) => {
     try {
-      const res = await apiRequest<{ following: boolean }>('/follow', { method: 'POST', body: { user_id: userId } });
-      setPeople((prev) => prev.map((p) => (p.user_id === userId ? { ...p, is_following: res.following ? 1 : 0 } : p)));
+      await apiRequest('/friends/request', { method: 'POST', body: { user_id: userId } });
+      Alert.alert('Friend Request', 'Permintaan pertemanan terkirim!');
     } catch (err: any) {
-      Alert.alert('Error', err?.message);
+      Alert.alert('Notice', err?.message || 'Tidak bisa mengirim permintaan pertemanan.');
     }
   };
 
   return (
-    <SwipeTabView currentIndex={4}>
     <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
       <View style={[styles.searchBar, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <Search size={18} color={palette.muted} />
@@ -107,16 +105,14 @@ export default function ExploreScreen() {
                     <Avatar uri={p.avatar_url} name={p.display_name} size={40} />
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: palette.text, fontWeight: '700' }}>{p.display_name}</Text>
-                      <Text style={{ color: palette.muted, fontSize: 12 }}>@{p.username} · {p.followers_count} followers</Text>
+                      <Text style={{ color: palette.muted, fontSize: 12 }}>@{p.username}</Text>
                     </View>
                   </Pressable>
                   <Pressable
-                    onPress={() => toggleFollow(p.user_id)}
-                    style={[styles.followBtn, { backgroundColor: p.is_following ? palette.elevated : palette.violet }]}
+                    onPress={() => sendFriendReq(p.user_id)}
+                    style={[styles.followBtn, { backgroundColor: palette.violet }]}
                   >
-                    <Text style={{ color: p.is_following ? palette.text : '#FFF', fontWeight: '700', fontSize: 12 }}>
-                      {p.is_following ? 'Following' : 'Follow'}
-                    </Text>
+                    <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }}>Add Friend</Text>
                   </Pressable>
                 </View>
               ))}
@@ -143,7 +139,6 @@ export default function ExploreScreen() {
         </>
       )}
     </ScrollView>
-    </SwipeTabView>
   );
 }
 

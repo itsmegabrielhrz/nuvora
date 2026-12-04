@@ -1,6 +1,7 @@
 import React from 'react';
-import { Tabs } from 'expo-router';
-import { Bell, Compass, Film, Home, Layers, MessageCircle, User } from 'lucide-react-native';
+import { Pressable, Text, View } from 'react-native';
+import { Tabs, useRouter } from 'expo-router';
+import { Bell, Film, Home, Menu, MessageCircle, Users } from 'lucide-react-native';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
 import { useNuvoraTheme } from '@/theme/tokens';
@@ -8,6 +9,36 @@ import { useNuvoraTheme } from '@/theme/tokens';
 export default function TabsLayout() {
   const { theme, locale, unreadMessages, unreadNotifs } = useAppStore();
   const palette = useNuvoraTheme(theme);
+  const router = useRouter();
+
+  const HeaderActions = () => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginRight: 14 }}>
+      <Pressable
+        onPress={() => router.push('/(tabs)/alerts')}
+        style={{ position: 'relative', padding: 6 }}
+        accessibilityLabel="Notifications"
+      >
+        <Bell size={22} color={palette.text} />
+        {unreadNotifs > 0 && (
+          <View style={{ position: 'absolute', top: 1, right: 1, backgroundColor: palette.violet, borderRadius: 9, minWidth: 17, height: 17, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+            <Text style={{ color: '#FFF', fontSize: 10, fontWeight: '800' }}>{unreadNotifs}</Text>
+          </View>
+        )}
+      </Pressable>
+      <Pressable
+        onPress={() => router.push('/(tabs)/messages')}
+        style={{ position: 'relative', padding: 6 }}
+        accessibilityLabel="Messages"
+      >
+        <MessageCircle size={22} color={palette.text} />
+        {unreadMessages > 0 && (
+          <View style={{ position: 'absolute', top: 1, right: 1, backgroundColor: palette.mint, borderRadius: 9, minWidth: 17, height: 17, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+            <Text style={{ color: '#11131B', fontSize: 10, fontWeight: '800' }}>{unreadMessages}</Text>
+          </View>
+        )}
+      </Pressable>
+    </View>
+  );
 
   return (
     <Tabs
@@ -15,14 +46,19 @@ export default function TabsLayout() {
         headerStyle: { backgroundColor: palette.surface },
         headerTintColor: palette.text,
         headerShadowVisible: false,
+        headerRight: () => <HeaderActions />,
         tabBarStyle: {
           backgroundColor: palette.surface,
           borderTopColor: palette.border,
+          height: 60,
+          paddingBottom: 6,
+          paddingTop: 6,
         },
         tabBarActiveTintColor: palette.violet,
         tabBarInactiveTintColor: palette.muted,
       }}
     >
+      {/* 4 Clean Primary Bottom Tabs: Home, Reels, Friends, Menu */}
       <Tabs.Screen
         name="index"
         options={{
@@ -40,42 +76,28 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="communities"
+        name="friends-tab"
         options={{
-          title: t(locale, 'groups'),
-          tabBarIcon: ({ color, size }) => <Layers color={color} size={size} />,
+          title: t(locale, 'friends'),
+          headerTitle: t(locale, 'friends'),
+          tabBarIcon: ({ color, size }) => <Users color={color} size={size} />,
         }}
       />
       <Tabs.Screen
-        name="messages"
+        name="menu"
         options={{
-          title: t(locale, 'messages'),
-          tabBarBadge: unreadMessages > 0 ? unreadMessages : undefined,
-          tabBarIcon: ({ color, size }) => <MessageCircle color={color} size={size} />,
+          title: 'Menu',
+          headerTitle: 'Menu',
+          tabBarIcon: ({ color, size }) => <Menu color={color} size={size} />,
         }}
       />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: t(locale, 'explore'),
-          tabBarIcon: ({ color, size }) => <Compass color={color} size={size} />,
-        }}
-      />
-      <Tabs.Screen
-        name="alerts"
-        options={{
-          title: t(locale, 'alerts'),
-          tabBarBadge: unreadNotifs > 0 ? unreadNotifs : undefined,
-          tabBarIcon: ({ color, size }) => <Bell color={color} size={size} />,
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: t(locale, 'profile'),
-          tabBarIcon: ({ color, size }) => <User color={color} size={size} />,
-        }}
-      />
+
+      {/* Secondary routes accessible from Menu & Top Header (hidden from bottom tab bar) */}
+      <Tabs.Screen name="communities" options={{ href: null, title: t(locale, 'groups') }} />
+      <Tabs.Screen name="messages" options={{ href: null, title: t(locale, 'messages') }} />
+      <Tabs.Screen name="explore" options={{ href: null, title: t(locale, 'explore') }} />
+      <Tabs.Screen name="alerts" options={{ href: null, title: t(locale, 'alerts') }} />
+      <Tabs.Screen name="profile" options={{ href: null, title: t(locale, 'profile') }} />
     </Tabs>
   );
 }

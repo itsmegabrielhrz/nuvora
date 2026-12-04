@@ -3,7 +3,6 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Tex
 import { useRouter } from 'expo-router';
 import { apiRequest } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
-import { SwipeTabView } from '@/components/SwipeTabView';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { ConversationItem } from '@/types/models';
@@ -31,7 +30,6 @@ export default function MessagesScreen() {
   }, [load]);
 
   return (
-    <SwipeTabView currentIndex={3}>
     <View style={{ flex: 1, backgroundColor: palette.bg }}>
       <FlatList
         data={items}
@@ -68,7 +66,6 @@ export default function MessagesScreen() {
         )}
       />
     </View>
-    </SwipeTabView>
   );
 }
 
