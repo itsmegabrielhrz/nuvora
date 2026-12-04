@@ -147,6 +147,7 @@ jobs:
             if (process.env.TARGET_ABI && process.env.TARGET_ABI !== 'all') {
               setProp('reactNativeArchitectures', process.env.TARGET_ABI);
             }
+            setProp('org.gradle.jvmargs', '-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC');
             setProp('android.enableProguardInReleaseBuilds', 'true');
             setProp('android.enableMinifyInReleaseBuilds', 'true');
             setProp('android.enableShrinkResourcesInReleaseBuilds', 'true');
@@ -154,11 +155,18 @@ jobs:
             setProp('expo.useLegacyPackaging', 'true');
             fs.writeFileSync(gpPath, gp);
 
-            // 2. Ensure compressed jniLibs packaging in android/app/build.gradle
+            // 2. Ensure compressed jniLibs packaging & disable unused Play dependency metadata block
             const bgPath = 'android/app/build.gradle';
             let bg = fs.readFileSync(bgPath, 'utf8');
+            let inject = '';
             if (!bg.includes('useLegacyPackaging')) {
-              bg = bg.replace(/android\s*\{/, 'android {\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }');
+              inject += '\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }';
+            }
+            if (!bg.includes('dependenciesInfo')) {
+              inject += '\n    dependenciesInfo {\n        includeInApk = false\n        includeInBundle = false\n    }';
+            }
+            if (inject) {
+              bg = bg.replace(/android\s*\{/, 'android {' + inject);
             }
             fs.writeFileSync(bgPath, bg);
 
@@ -192,9 +200,10 @@ jobs:
           EXPO_PUBLIC_UPDATE_URL: ${{ steps.meta.outputs.update_url }}
           EXPO_PUBLIC_GOOGLE_CLIENT_ID: ${{ inputs.google_web_client_id }}
           NODE_OPTIONS: '--max-old-space-size=4096'
+          GRADLE_OPTS: '-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dorg.gradle.daemon=false'
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --max-workers=2 --stacktrace
 
       - name: Rename APK to NUVORA-vX.Y.Z.apk & Report Size
         run: |
