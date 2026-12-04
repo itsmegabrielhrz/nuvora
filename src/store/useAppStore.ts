@@ -12,6 +12,8 @@ interface AppState {
   locale: Locale;
   unreadNotifs: number;
   unreadMessages: number;
+  homeRefreshTick: number;
+  openStoryTick: number;
   bootstrap: () => Promise<void>;
   login: (identity: string, password: string) => Promise<void>;
   loginWithGoogle: (idToken: string) => Promise<void>;
@@ -26,6 +28,8 @@ interface AppState {
   refreshMe: () => Promise<void>;
   setUnreadNotifs: (n: number) => void;
   setUnreadMessages: (n: number) => void;
+  triggerHomeRefresh: () => void;
+  triggerOpenStory: () => void;
   setTheme: (theme: ThemePreference) => void;
   setLocale: (locale: Locale) => void;
 }
@@ -37,6 +41,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   locale: 'en',
   unreadNotifs: 0,
   unreadMessages: 0,
+  homeRefreshTick: 0,
+  openStoryTick: 0,
 
   bootstrap: async () => {
     const token = await getStoredToken();
@@ -162,6 +168,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setUnreadNotifs: (n) => set({ unreadNotifs: n }),
   setUnreadMessages: (n) => set({ unreadMessages: n }),
+  triggerHomeRefresh: () => set((s) => ({ homeRefreshTick: s.homeRefreshTick + 1 })),
+  triggerOpenStory: () => set((s) => ({ openStoryTick: s.openStoryTick + 1 })),
   setTheme: (theme) => set({ theme }),
   setLocale: (locale) => set({ locale }),
 }));

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -20,6 +20,7 @@ import { Image as ImageIcon, Plus, Send, Trash2, X } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
+import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/ReactionBadge';
 import { SwipeTabView } from '@/components/SwipeTabView';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
@@ -32,9 +33,10 @@ interface SelectedMedia {
 }
 
 export default function HomeFeedScreen() {
-  const { user, theme, locale } = useAppStore();
+  const { user, theme, locale, homeRefreshTick, openStoryTick, refreshMe } = useAppStore();
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
+  const listRef = useRef<FlatList>(null);
 
   const [tab, setTab] = useState<'for_you' | 'friends'>('for_you');
   const [posts, setPosts] = useState<PostItem[]>([]);
@@ -62,8 +64,10 @@ export default function HomeFeedScreen() {
   const [storyBg, setStoryBg] = useState('#8067EB');
   const [storySaving, setStorySaving] = useState(false);
 
-  // Story Viewer Modal
+  // Story Viewer Modal (with Reactions & Reply to DM)
   const [activeStory, setActiveStory] = useState<StoryItem | null>(null);
+  const [storyReplyText, setStoryReplyText] = useState('');
+  const [sendingStoryReply, setSendingStoryReply] = useState(false);
 
   const loadFeed = useCallback(
     async (showLoader = false) => {
@@ -91,6 +95,49 @@ export default function HomeFeedScreen() {
       loadFeed(true);
     }
   }, [loadFeed, user]);
+
+  // Auto-refresh & scroll to top when user taps Home tab
+  useEffect(() => {
+    if (homeRefreshTick > 0 && user) {
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+      setRefreshing(true);
+      loadFeed(false);
+      refreshMe().catch(() => {});
+    }
+  }, [homeRefreshTick, user, loadFeed, refreshMe]);
+
+  // Auto-open Story Composer when triggered from Profile "+ Tambahkan ke cerita"
+  useEffect(() => {
+    if (openStoryTick > 0) {
+      setStoryComposerOpen(true);
+    }
+  }, [openStoryTick]);
+
+  const reactToStory = async (storyId: string, reaction: string) => {
+    try {
+      await apiRequest(`/stories/${storyId}/react`, { method: 'POST', body: { reaction } });
+      Alert.alert('Reaksi Terkirim', `Reaksi ${reaction} dikirim ke cerita ini!`);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Gagal mengirim reaksi.');
+    }
+  };
+
+  const replyToStory = async () => {
+    if (!activeStory || !storyReplyText.trim()) return;
+    setSendingStoryReply(true);
+    try {
+      await apiRequest(`/stories/${activeStory.id}/reply`, {
+        method: 'POST',
+        body: { message: storyReplyText.trim() },
+      });
+      setStoryReplyText('');
+      Alert.alert('Terkirim', 'Balasan cerita berhasil dikirim ke Pesan!');
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Tidak bisa membalas cerita ini.');
+    } finally {
+      setSendingStoryReply(false);
+    }
+  };
 
   const handleReact = async (postId: string, type: string) => {
     try {
@@ -245,6 +292,7 @@ export default function HomeFeedScreen() {
     <SwipeTabView currentIndex={0}>
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
       <FlatList
+        ref={listRef}
         data={posts}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 14, paddingBottom: 90 }}
@@ -506,24 +554,57 @@ export default function HomeFeedScreen() {
         </View>
       </Modal>
 
-      {/* Story Viewer Modal */}
-      <Modal visible={Boolean(activeStory)} animationType="fade" transparent>
+      {/* Story Viewer Modal (24h Reactions + Reply into Messages) */}
+      <Modal visible={Boolean(activeStory)} animationType="fade" transparent onRequestClose={() => setActiveStory(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalSheet, { backgroundColor: palette.violet }]}>
+          <View style={[styles.modalSheet, { backgroundColor: '#191C28' }]}>
             <View style={styles.modalHeader}>
               <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 16 }}>{activeStory?.display_name}</Text>
               <Pressable onPress={() => setActiveStory(null)}>
                 <X size={22} color="#FFF" />
               </Pressable>
             </View>
-            {activeStory?.media_url && activeStory.story_type === 'video' ? (
-              <Video source={{ uri: resolveMediaUrl(activeStory.media_url) || activeStory.media_url }} style={{ width: '100%', height: 280, borderRadius: 14 }} useNativeControls shouldPlay resizeMode={ResizeMode.CONTAIN} />
-            ) : activeStory?.media_url ? (
-              <Image source={{ uri: resolveMediaUrl(activeStory.media_url) || activeStory.media_url }} style={{ width: '100%', height: 280, borderRadius: 14, marginBottom: 12 }} />
-            ) : null}
-            <Text style={{ color: '#FFF', fontSize: 18, fontWeight: '600', textAlign: 'center', paddingVertical: 20 }}>
-              {activeStory?.caption || ''}
-            </Text>
+            <View style={{ backgroundColor: palette.violet, borderRadius: 16, padding: 14, minHeight: 220, justifyContent: 'center' }}>
+              {activeStory?.media_url && activeStory.story_type === 'video' ? (
+                <Video source={{ uri: resolveMediaUrl(activeStory.media_url) || activeStory.media_url }} style={{ width: '100%', height: 260, borderRadius: 12 }} useNativeControls shouldPlay resizeMode={ResizeMode.CONTAIN} />
+              ) : activeStory?.media_url ? (
+                <Image source={{ uri: resolveMediaUrl(activeStory.media_url) || activeStory.media_url }} style={{ width: '100%', height: 260, borderRadius: 12, marginBottom: 10 }} />
+              ) : null}
+              <Text style={{ color: '#FFF', fontSize: 18, fontWeight: '600', textAlign: 'center', paddingVertical: 14 }}>
+                {activeStory?.caption || ''}
+              </Text>
+            </View>
+
+            {/* Quick Story Reactions */}
+            {activeStory && (
+              <View style={{ flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginTop: 14, backgroundColor: '#242838', borderRadius: 99, paddingVertical: 8, paddingHorizontal: 10 }}>
+                {REACTION_LIST.map(({ key }) => (
+                  <Pressable key={key} onPress={() => reactToStory(activeStory.id, key)}>
+                    <ReactionBadge type={key as ReactionKey} size={32} />
+                  </Pressable>
+                ))}
+              </View>
+            )}
+
+            {/* Reply to Story -> Direct Message */}
+            {activeStory && activeStory.author_id !== user.id && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 }}>
+                <TextInput
+                  value={storyReplyText}
+                  onChangeText={setStoryReplyText}
+                  placeholder="Balas cerita (masuk ke Pesan)..."
+                  placeholderTextColor="#9CA3AF"
+                  style={{ flex: 1, backgroundColor: '#242838', color: '#FFF', borderRadius: 99, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14 }}
+                />
+                <Pressable
+                  onPress={replyToStory}
+                  disabled={sendingStoryReply}
+                  style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: palette.violet, alignItems: 'center', justifyContent: 'center', opacity: sendingStoryReply ? 0.6 : 1 }}
+                >
+                  <Send size={17} color="#FFF" />
+                </Pressable>
+              </View>
+            )}
           </View>
         </View>
       </Modal>

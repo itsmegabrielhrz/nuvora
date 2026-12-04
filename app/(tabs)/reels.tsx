@@ -17,7 +17,7 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Audio, ResizeMode, Video } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
-import { Film, Heart, MessageCircle, Plus, Send, Share2, Trash2, Volume2, VolumeX, X } from 'lucide-react-native';
+import { BadgeCheck, Film, Heart, MessageCircle, Plus, Send, Share2, Trash2, Volume2, VolumeX, X } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { SwipeTabView } from '@/components/SwipeTabView';
@@ -417,7 +417,10 @@ export default function ReelsScreen() {
               ListEmptyComponent={<Text style={{ color: palette.muted, textAlign: 'center', padding: 20 }}>No comments yet.</Text>}
               renderItem={({ item }) => (
                 <View style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.border }}>
-                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>{item.display_name}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>{item.display_name}</Text>
+                    {Boolean(item.is_verified) && <BadgeCheck size={14} color={palette.mint} />}
+                  </View>
                   <Text style={{ color: palette.text, marginTop: 2 }}>{item.content}</Text>
                 </View>
               )}

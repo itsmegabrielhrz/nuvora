@@ -1,7 +1,25 @@
 import React, { useState } from 'react';
-import { Alert, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ResizeMode, Video } from 'expo-av';
-import { BadgeCheck, Bookmark, MessageCircle, Pencil, Repeat2, ThumbsUp, X } from 'lucide-react-native';
+import {
+  Archive,
+  BadgeCheck,
+  BellOff,
+  Bookmark,
+  Copy,
+  Flag,
+  Globe,
+  Lock,
+  MessageCircle,
+  MoreHorizontal,
+  Pencil,
+  Pin,
+  Repeat2,
+  ThumbsUp,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/ReactionBadge';
@@ -18,15 +36,23 @@ interface PostCardProps {
   onOpen: (postId: string) => void;
   onOpenProfile?: (username: string) => void;
   onEdited?: (postId: string, content: string, visibility: 'public' | 'friends' | 'private') => void;
+  onRemoved?: (postId: string) => void;
 }
 
-export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen, onOpenProfile, onEdited }: PostCardProps) {
+export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen, onOpenProfile, onEdited, onRemoved }: PostCardProps) {
   const { user } = useAppStore();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [localPoll, setLocalPoll] = useState<PostPoll | null>(post.poll || null);
   const [localContent, setLocalContent] = useState(post.content);
   const [localVis, setLocalVis] = useState<'public' | 'friends' | 'private'>(post.visibility);
+  const [localPinned, setLocalPinned] = useState(Boolean(post.is_pinned));
+  const [localMuted, setLocalMuted] = useState(Boolean(post.is_muted_notif));
   const [wasEdited, setWasEdited] = useState(Boolean(post.updated_at && post.updated_at !== post.created_at));
+  const [hidden, setHidden] = useState(false);
+
+  // Facebook-style Post Options Bottom Sheet (Image 2)
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   // Edit Post Modal
   const [editOpen, setEditOpen] = useState(false);
@@ -36,6 +62,8 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
 
   // Full-Screen Image Lightbox
   const [viewerImg, setViewerImg] = useState<string | null>(null);
+
+  if (hidden) return null;
 
   const isOwner = Boolean(user && user.id === post.author_id);
   const activeObj = REACTION_LIST.find((r) => r.key === post.user_reaction);
@@ -54,7 +82,7 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
 
   const saveEdit = async () => {
     if (!editText.trim() && (!post.media || post.media.length === 0)) {
-      Alert.alert('Empty Post', 'Post content cannot be empty.');
+      Alert.alert('Postingan Kosong', 'Isi postingan tidak boleh kosong.');
       return;
     }
     setSavingEdit(true);
@@ -69,9 +97,99 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
       setEditOpen(false);
       onEdited?.(post.id, editText.trim(), editVis);
     } catch (err: any) {
-      Alert.alert('Edit Failed', err?.message || 'Unable to edit post.');
+      Alert.alert('Gagal Edit', err?.message || 'Tidak dapat mengedit postingan.');
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const togglePin = async () => {
+    setMenuOpen(false);
+    try {
+      const res = await apiRequest<{ pinned: boolean }>(`/posts/${post.id}/pin`, { method: 'POST' });
+      setLocalPinned(Boolean(res.pinned));
+      Alert.alert('Postingan', res.pinned ? 'Postingan berhasil disematkan di profil!' : 'Sematan postingan dilepas.');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message);
+    }
+  };
+
+  const changePrivacy = async (vis: 'public' | 'friends' | 'private') => {
+    setPrivacyOpen(false);
+    try {
+      await apiRequest(`/posts/${post.id}/privacy`, { method: 'POST', body: { visibility: vis } });
+      setLocalVis(vis);
+      Alert.alert('Privasi Diperbarui', `Privasi postingan diubah ke ${vis}.`);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message);
+    }
+  };
+
+  const archivePost = () => {
+    setMenuOpen(false);
+    Alert.alert('Pindahkan ke Arsip', 'Pindahkan postingan ini ke arsip Memory Lane?', [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Arsipkan',
+        onPress: async () => {
+          try {
+            await apiRequest(`/posts/${post.id}/archive`, { method: 'POST' });
+            setHidden(true);
+            onRemoved?.(post.id);
+          } catch (err: any) {
+            Alert.alert('Error', err?.message);
+          }
+        },
+      },
+    ]);
+  };
+
+  const deletePost = () => {
+    setMenuOpen(false);
+    Alert.alert('Pindahkan ke Sampah', 'Item di sampah dihapus setelah 30 hari. Lanjutkan?', [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Pindahkan',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiRequest(`/posts/${post.id}/delete`, { method: 'POST' });
+            setHidden(true);
+            onRemoved?.(post.id);
+          } catch (err: any) {
+            Alert.alert('Error', err?.message);
+          }
+        },
+      },
+    ]);
+  };
+
+  const toggleMuteNotif = async () => {
+    setMenuOpen(false);
+    try {
+      const res = await apiRequest<{ muted: boolean }>(`/posts/${post.id}/mute-notifications`, { method: 'POST' });
+      setLocalMuted(Boolean(res.muted));
+      Alert.alert('Notifikasi Postingan', res.muted ? 'Notifikasi untuk postingan ini dinonaktifkan.' : 'Notifikasi untuk postingan ini diaktifkan.');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message);
+    }
+  };
+
+  const copyPostLink = async () => {
+    setMenuOpen(false);
+    const link = `https://mierunai.dev/post/${post.id}`;
+    await Share.share({ message: link, url: link }).catch(() => {
+      Alert.alert('Tautan Postingan', link);
+    });
+  };
+
+  const reportPost = async () => {
+    setMenuOpen(false);
+    try {
+      await apiRequest('/reports', { method: 'POST', body: { target_type: 'post', target_id: post.id, reason: 'Community guidelines report' } });
+      Alert.alert('Dilaporkan', 'Laporan postingan telah dikirim ke tim moderasi.');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message);
     }
   };
 
@@ -89,6 +207,12 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
                 {post.display_name}
               </Text>
               {Boolean(post.is_verified) && <BadgeCheck size={15} color={palette.mint} />}
+              {localPinned && (
+                <View style={[styles.pinBadge, { backgroundColor: palette.violetSoft }]}>
+                  <Pin size={10} color={palette.violet} />
+                  <Text style={{ color: palette.violet, fontSize: 10, fontWeight: '700' }}>Disematkan</Text>
+                </View>
+              )}
             </View>
             <Text style={[styles.meta, { color: palette.muted }]} numberOfLines={1}>
               @{post.username} · {localVis}
@@ -98,19 +222,13 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
           </View>
         </Pressable>
 
-        {isOwner && (
-          <Pressable
-            onPress={() => {
-              setEditText(localContent);
-              setEditVis(localVis);
-              setEditOpen(true);
-            }}
-            style={styles.editIconBtn}
-            accessibilityLabel="Edit post"
-          >
-            <Pencil size={16} color={palette.muted} />
-          </Pressable>
-        )}
+        <Pressable
+          onPress={() => setMenuOpen(true)}
+          style={styles.editIconBtn}
+          accessibilityLabel="Post options"
+        >
+          <MoreHorizontal size={20} color={palette.muted} />
+        </Pressable>
       </View>
 
       {localContent.trim().length > 0 && (
@@ -225,6 +343,144 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
         </View>
       </View>
 
+      {/* Facebook-Style Post Options Bottom Sheet Modal (Image 2) */}
+      <Modal visible={menuOpen} animationType="slide" transparent onRequestClose={() => setMenuOpen(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setMenuOpen(false)}>
+          <Pressable style={[styles.optionSheet, { backgroundColor: palette.surface }]} onPress={() => {}}>
+            <View style={[styles.sheetHandle, { backgroundColor: palette.border }]} />
+
+            {isOwner && (
+              <Pressable onPress={togglePin} style={styles.optRow}>
+                <Pin size={21} color={palette.text} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.optTitle, { color: palette.text }]}>
+                    {localPinned ? 'Lepas sematan postingan' : 'Sematkan postingan'}
+                  </Text>
+                </View>
+              </Pressable>
+            )}
+
+            <Pressable
+              onPress={() => {
+                setMenuOpen(false);
+                onBookmark(post.id);
+              }}
+              style={styles.optRow}
+            >
+              <Bookmark size={21} color={post.is_bookmarked ? palette.violet : palette.text} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.optTitle, { color: palette.text }]}>
+                  {post.is_bookmarked ? 'Hapus dari tersimpan' : 'Simpan postingan'}
+                </Text>
+                <Text style={[styles.optSub, { color: palette.muted }]}>Tambahkan ini ke item yang Anda simpan.</Text>
+              </View>
+            </Pressable>
+
+            {isOwner && (
+              <>
+                <Pressable
+                  onPress={() => {
+                    setMenuOpen(false);
+                    setEditText(localContent);
+                    setEditVis(localVis);
+                    setEditOpen(true);
+                  }}
+                  style={styles.optRow}
+                >
+                  <Pencil size={21} color={palette.text} />
+                  <Text style={[styles.optTitle, { color: palette.text }]}>Edit postingan</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    setMenuOpen(false);
+                    setPrivacyOpen(true);
+                  }}
+                  style={styles.optRow}
+                >
+                  <Users size={21} color={palette.text} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.optTitle, { color: palette.text }]}>Edit Privasi</Text>
+                    <Text style={[styles.optSub, { color: palette.muted }]}>Saat ini: {localVis}</Text>
+                  </View>
+                </Pressable>
+
+                <Pressable onPress={archivePost} style={styles.optRow}>
+                  <Archive size={21} color={palette.text} />
+                  <Text style={[styles.optTitle, { color: palette.text }]}>Pindahkan ke arsip</Text>
+                </Pressable>
+
+                <Pressable onPress={deletePost} style={styles.optRow}>
+                  <Trash2 size={21} color={palette.danger} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.optTitle, { color: palette.danger }]}>Pindahkan ke sampah</Text>
+                    <Text style={[styles.optSub, { color: palette.muted }]}>Item di sampah dihapus setelah 30 hari.</Text>
+                  </View>
+                </Pressable>
+              </>
+            )}
+
+            <Pressable onPress={toggleMuteNotif} style={styles.optRow}>
+              <BellOff size={21} color={palette.text} />
+              <Text style={[styles.optTitle, { color: palette.text, flex: 1 }]}>
+                {localMuted ? 'Aktifkan notifikasi untuk postingan ini' : 'Nonaktifkan notifikasi untuk postingan ini'}
+              </Text>
+            </Pressable>
+
+            <Pressable onPress={copyPostLink} style={styles.optRow}>
+              <Copy size={21} color={palette.text} />
+              <Text style={[styles.optTitle, { color: palette.text }]}>Salin tautan</Text>
+            </Pressable>
+
+            {!isOwner && (
+              <Pressable onPress={reportPost} style={styles.optRow}>
+                <Flag size={21} color={palette.danger} />
+                <Text style={[styles.optTitle, { color: palette.danger }]}>Laporkan postingan</Text>
+              </Pressable>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Quick Edit Privacy Modal */}
+      <Modal visible={privacyOpen} animationType="fade" transparent onRequestClose={() => setPrivacyOpen(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setPrivacyOpen(false)}>
+          <Pressable style={[styles.modalSheet, { backgroundColor: palette.surface }]} onPress={() => {}}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Edit Privasi Postingan</Text>
+              <Pressable onPress={() => setPrivacyOpen(false)}>
+                <X size={20} color={palette.muted} />
+              </Pressable>
+            </View>
+            {[
+              { k: 'public' as const, label: 'Publik', desc: 'Semua orang di NUVORA dapat melihat', Icon: Globe },
+              { k: 'friends' as const, label: 'Teman', desc: 'Hanya teman Anda yang dapat melihat', Icon: Users },
+              { k: 'private' as const, label: 'Hanya Saya', desc: 'Privat, hanya terlihat oleh Anda', Icon: Lock },
+            ].map(({ k, label, desc, Icon }) => (
+              <Pressable
+                key={k}
+                onPress={() => changePrivacy(k)}
+                style={[
+                  styles.optRow,
+                  {
+                    borderRadius: 12,
+                    backgroundColor: localVis === k ? palette.violetSoft : palette.elevated,
+                    marginBottom: 8,
+                    paddingHorizontal: 14,
+                  },
+                ]}
+              >
+                <Icon size={20} color={localVis === k ? palette.violet : palette.text} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.optTitle, { color: localVis === k ? palette.violet : palette.text }]}>{label}</Text>
+                  <Text style={[styles.optSub, { color: palette.muted }]}>{desc}</Text>
+                </View>
+              </Pressable>
+            ))}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {/* Edit Post Modal */}
       <Modal visible={editOpen} animationType="slide" transparent>
         <View style={styles.modalBackdrop}>
@@ -293,8 +549,9 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   headerText: { flex: 1 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' },
   displayName: { fontWeight: '700', fontSize: 15 },
+  pinBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99 },
   meta: { fontSize: 12, marginTop: 1 },
   editIconBtn: { padding: 8, borderRadius: 99 },
   content: { fontSize: 15, lineHeight: 22, marginTop: 11 },
@@ -349,7 +606,12 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
   },
   count: { fontSize: 12, fontWeight: '700' },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(10,12,20,0.75)', justifyContent: 'flex-end' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(10,12,20,0.72)', justifyContent: 'flex-end' },
+  optionSheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28 },
+  sheetHandle: { width: 42, height: 4, borderRadius: 99, alignSelf: 'center', marginBottom: 14 },
+  optRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13 },
+  optTitle: { fontSize: 15, fontWeight: '700' },
+  optSub: { fontSize: 12, marginTop: 2 },
   modalSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
   editInput: { borderRadius: Radius.md, padding: 12, minHeight: 100, fontSize: 15, textAlignVertical: 'top' },
   visChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: Radius.pill, borderWidth: 1 },

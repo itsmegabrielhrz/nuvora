@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Send } from 'lucide-react-native';
+import { BadgeCheck, Send } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
@@ -127,8 +127,9 @@ export default function PostDetailScreen() {
                 <Avatar uri={cm.avatar_url} name={cm.display_name} size={32} />
               </Pressable>
               <View style={{ flex: 1 }}>
-                <Pressable onPress={() => router.push(`/user/${cm.username}`)}>
+                <Pressable onPress={() => router.push(`/user/${cm.username}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>{cm.display_name}</Text>
+                  {Boolean(cm.is_verified) && <BadgeCheck size={14} color={palette.mint} />}
                 </Pressable>
                 <Text style={{ color: palette.text, marginTop: 3 }}>{cm.content}</Text>
               </View>

@@ -49,6 +49,8 @@ export interface PostItem {
   avatar_url: string | null;
   is_verified: number | boolean;
   is_spotlight?: number | boolean;
+  is_pinned?: number | boolean;
+  is_muted_notif?: number | boolean;
   content: string;
   visibility: 'public' | 'friends' | 'private';
   community_name?: string | null;
@@ -86,6 +88,7 @@ export interface CommentItem {
   username: string;
   display_name: string;
   avatar_url: string | null;
+  is_verified?: number | boolean;
   content: string;
   created_at: string;
 }

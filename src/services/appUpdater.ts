@@ -6,6 +6,7 @@ export interface NuvoraAppRelease {
   version_name: string;
   version_code: number;
   download_url: string;
+  direct_url?: string;
   changelog?: string[];
   force_update?: boolean;
 }
@@ -17,38 +18,56 @@ function semverToCode(ver: string): number {
 }
 
 /**
- * Checks portal /api/nuvora.php for newer NUVORA APK / iOS release versions.
+ * Checks Mierunai Portal /api/nuvora.php (dash.mierunai.dev) for newer NUVORA APK releases.
  */
 export async function checkAppUpdate(manual = false): Promise<void> {
-  const updateUrl =
+  const configuredUrl =
     process.env.EXPO_PUBLIC_UPDATE_URL ||
     (Constants.expoConfig?.extra?.updateUrl as string | undefined) ||
-    '';
-  if (!updateUrl) {
-    if (manual) Alert.alert('App Version', `NUVORA v${Constants.expoConfig?.version || '1.3.0'} (Latest)`);
+    'https://dash.mierunai.dev/api/nuvora.php';
+
+  const candidates = Array.from(
+    new Set([configuredUrl, 'https://dash.mierunai.dev/api/nuvora.php'].filter(Boolean))
+  );
+
+  const currentVer = Constants.expoConfig?.version || '1.6.0';
+  const currentCode = semverToCode(currentVer);
+
+  let data: NuvoraAppRelease | null = null;
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) continue;
+      const json = (await res.json()) as NuvoraAppRelease;
+      if (json && typeof json.available === 'boolean') {
+        data = json;
+        break;
+      }
+    } catch {
+      // try next fallback URL
+    }
+  }
+
+  if (!data) {
+    if (manual) Alert.alert('Update Check', 'Tidak dapat menghubungi server update Mierunai saat ini.');
     return;
   }
 
-  try {
-    const res = await fetch(updateUrl);
-    const data = (await res.json()) as NuvoraAppRelease;
-    const currentVer = Constants.expoConfig?.version || '1.3.0';
-    const currentCode = semverToCode(currentVer);
-
-    if (data.available && data.version_code > currentCode && data.download_url) {
-      const notes = Array.isArray(data.changelog) && data.changelog.length > 0 ? '\n\n' + data.changelog.slice(0, 4).map((c) => '- ' + c).join('\n') : '';
-      Alert.alert(
-        `Update Available: v${data.version_name}`,
-        `A newer version of NUVORA is available.${notes}`,
-        [
-          ...(data.force_update ? [] : [{ text: 'Later', style: 'cancel' as const }]),
-          { text: 'Download Now', onPress: () => Linking.openURL(data.download_url) },
-        ]
-      );
-    } else if (manual) {
-      Alert.alert('Up to Date', `You are using the latest version of NUVORA (v${currentVer}).`);
-    }
-  } catch {
-    if (manual) Alert.alert('Update Check', 'Unable to reach the update server right now.');
+  const targetUrl = data.download_url || data.direct_url || '';
+  if (data.available && data.version_code > currentCode && targetUrl) {
+    const notes =
+      Array.isArray(data.changelog) && data.changelog.length > 0
+        ? '\n\n' + data.changelog.slice(0, 5).map((c) => '- ' + c).join('\n')
+        : '';
+    Alert.alert(
+      `Update Tersedia: v${data.version_name}`,
+      `Versi terbaru NUVORA sudah tersedia untuk diunduh.${notes}`,
+      [
+        ...(data.force_update ? [] : [{ text: 'Nanti', style: 'cancel' as const }]),
+        { text: 'Download APK', onPress: () => Linking.openURL(targetUrl) },
+      ]
+    );
+  } else if (manual) {
+    Alert.alert('Sudah Terbaru', `Anda menggunakan NUVORA versi terbaru (v${currentVer}).`);
   }
 }

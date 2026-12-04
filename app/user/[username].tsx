@@ -1,7 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { BadgeCheck, MessageCircle, UserPlus } from 'lucide-react-native';
+import { BadgeCheck, Film, MessageCircle, UserPlus, X } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
@@ -18,6 +28,8 @@ export default function UserProfileScreen() {
 
   const [data, setData] = useState<any>(null);
   const [posts, setPosts] = useState<PostItem[]>([]);
+  const [tab, setTab] = useState<'all' | 'photos' | 'reels'>('all');
+  const [viewerImg, setViewerImg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -72,6 +84,10 @@ export default function UserProfileScreen() {
   const p = data.profile;
   const accent = p.accent_color || palette.violet;
   const coverUri = resolveMediaUrl(p.cover_url);
+  const photos: any[] = data.photos || [];
+  const reels: any[] = data.reels || [];
+  const friends: any[] = data.friends || [];
+  const moodText = data.latest_mood?.note || data.latest_mood?.mood_label || '';
 
   const addFriend = async () => {
     try {
@@ -93,90 +109,200 @@ export default function UserProfileScreen() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
-      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+    <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ paddingBottom: 42 }}>
+      <View style={styles.coverWrap}>
         {coverUri ? (
-          <Image source={{ uri: coverUri }} style={{ height: 120, width: '100%' }} resizeMode="cover" />
+          <Image source={{ uri: coverUri }} style={styles.coverImg} resizeMode="cover" />
         ) : (
-          <View style={{ height: 104, backgroundColor: accent }} />
+          <View style={[styles.coverImg, { backgroundColor: accent }]} />
         )}
-        <View style={{ padding: 16, paddingTop: 0 }}>
-          <View style={{ marginTop: -36, marginBottom: 8 }}>
-            <Avatar uri={p.avatar_url} name={p.display_name} size={74} />
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={{ color: palette.text, fontSize: 20, fontWeight: '800' }}>{p.display_name}</Text>
-            {Boolean(p.is_verified) && <BadgeCheck size={18} color={palette.mint} />}
-          </View>
-          <Text style={{ color: palette.muted }}>@{p.username}</Text>
-          {p.bio ? <Text style={{ color: palette.text, marginTop: 8 }}>{p.bio}</Text> : null}
-
-          <View style={styles.statsRow}>
-            {[
-              ['Posts', p.posts_count],
-              ['Friends', p.friends_count],
-            ].map(([lbl, val]) => (
-              <View key={String(lbl)} style={{ alignItems: 'center' }}>
-                <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>{val}</Text>
-                <Text style={{ color: palette.muted, fontSize: 12 }}>{lbl}</Text>
-              </View>
-            ))}
-          </View>
-
-          {!data.is_own && (
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
-              {data.is_friend ? (
-                <View style={[styles.btn, { flex: 1, backgroundColor: palette.mintSoft }]}>
-                  <Text style={{ color: palette.mint, fontWeight: '700' }}>Friends</Text>
-                </View>
-              ) : data.friendship?.status === 'pending' ? (
-                <View style={[styles.btn, { flex: 1, backgroundColor: palette.elevated }]}>
-                  <Text style={{ color: palette.muted, fontWeight: '700' }}>Request Pending</Text>
-                </View>
-              ) : data.friend_requests_closed ? (
-                <View style={[styles.btn, { flex: 1, backgroundColor: palette.elevated }]}>
-                  <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 12 }}>Permintaan Pertemanan Ditutup</Text>
-                </View>
-              ) : (
-                <Pressable onPress={addFriend} style={[styles.btn, { flex: 1, backgroundColor: palette.violet, flexDirection: 'row', gap: 6 }]}>
-                  <UserPlus size={16} color="#FFF" />
-                  <Text style={{ color: '#FFF', fontWeight: '700' }}>Add Friend</Text>
-                </Pressable>
-              )}
-              <Pressable onPress={startChat} style={[styles.btn, { backgroundColor: palette.elevated, paddingHorizontal: 16 }]}>
-                <MessageCircle size={18} color={palette.text} />
-              </Pressable>
-            </View>
-          )}
-        </View>
       </View>
 
-      {posts.length === 0 ? (
-        <Text style={{ color: palette.muted, textAlign: 'center', marginTop: 18 }}>No posts yet.</Text>
-      ) : (
-        posts.map((post) => (
-          <PostCard
-            key={post.id}
-            post={post}
-            palette={palette}
-            onReact={async (pid, type) => {
-              const res = await apiRequest(`/posts/${pid}/react`, { method: 'POST', body: { type } });
-              setPosts((prev) => prev.map((x) => (x.id === pid ? { ...x, user_reaction: res.reaction.active, reactions_count: res.reaction.count } : x)));
-            }}
-            onBookmark={async (pid) => {
-              const res = await apiRequest(`/posts/${pid}/bookmark`, { method: 'POST' });
-              setPosts((prev) => prev.map((x) => (x.id === pid ? { ...x, is_bookmarked: res.bookmarked ? 1 : 0 } : x)));
-            }}
-            onOpen={(pid) => router.push(`/post/${pid}`)}
-          />
-        ))
-      )}
+      <View style={[styles.profileSheet, { backgroundColor: palette.surface }]}>
+        <View style={styles.avatarCenterWrap}>
+          {moodText ? (
+            <View style={[styles.thoughtBubble, { backgroundColor: palette.elevated, borderColor: palette.border }]}>
+              <Text style={{ color: palette.text, fontSize: 12, fontWeight: '600', textAlign: 'center' }} numberOfLines={2}>
+                {moodText}
+              </Text>
+            </View>
+          ) : null}
+          <View style={[styles.avatarRing, { borderColor: palette.surface, backgroundColor: palette.surface }]}>
+            <Avatar uri={p.avatar_url} name={p.display_name} size={108} />
+          </View>
+        </View>
+
+        <View style={{ alignItems: 'center', marginTop: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={{ color: palette.text, fontSize: 22, fontWeight: '800' }}>{p.display_name}</Text>
+            {Boolean(p.is_verified) && <BadgeCheck size={19} color={palette.mint} />}
+          </View>
+          <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 13, marginTop: 3 }}>
+            {p.friends_count} teman · @{p.username}
+          </Text>
+          {p.bio ? <Text style={{ color: palette.text, marginTop: 8, textAlign: 'center' }}>{p.bio}</Text> : null}
+        </View>
+
+        {!data.is_own && (
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+            {data.is_friend ? (
+              <View style={[styles.btn, { flex: 1, backgroundColor: palette.mintSoft }]}>
+                <Text style={{ color: palette.mint, fontWeight: '700' }}>Teman</Text>
+              </View>
+            ) : data.friendship?.status === 'pending' ? (
+              <View style={[styles.btn, { flex: 1, backgroundColor: palette.elevated }]}>
+                <Text style={{ color: palette.muted, fontWeight: '700' }}>Menunggu Konfirmasi</Text>
+              </View>
+            ) : data.friend_requests_closed ? (
+              <View style={[styles.btn, { flex: 1, backgroundColor: palette.elevated }]}>
+                <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 12 }}>Permintaan Pertemanan Ditutup</Text>
+              </View>
+            ) : (
+              <Pressable onPress={addFriend} style={[styles.btn, { flex: 1, backgroundColor: '#1877F2', flexDirection: 'row', gap: 6 }]}>
+                <UserPlus size={16} color="#FFF" />
+                <Text style={{ color: '#FFF', fontWeight: '700' }}>Tambah Teman</Text>
+              </Pressable>
+            )}
+            <Pressable onPress={startChat} style={[styles.btn, { backgroundColor: palette.elevated, paddingHorizontal: 18, flexDirection: 'row', gap: 6 }]}>
+              <MessageCircle size={17} color={palette.text} />
+              <Text style={{ color: palette.text, fontWeight: '700' }}>Pesan</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {/* Tabs: Semua | Foto | Reels */}
+        <View style={styles.tabRow}>
+          {[
+            ['all', 'Semua'],
+            ['photos', 'Foto'],
+            ['reels', 'Reels'],
+          ].map(([k, label]) => {
+            const active = tab === k;
+            return (
+              <Pressable
+                key={k}
+                onPress={() => setTab(k as any)}
+                style={[styles.tabPill, active && { backgroundColor: palette.violetSoft }]}
+              >
+                <Text style={{ color: active ? palette.violet : palette.muted, fontWeight: '800', fontSize: 14 }}>
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {tab === 'all' && friends.length > 0 && (
+          <View style={styles.friendsSection}>
+            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 15, marginBottom: 10 }}>Teman ({p.friends_count})</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {friends.map((fr) => (
+                <Pressable key={fr.user_id} onPress={() => router.push(`/user/${fr.username}`)} style={styles.friendItem}>
+                  <View style={[styles.friendRing, { borderColor: palette.violet }]}>
+                    <Avatar uri={fr.avatar_url} name={fr.display_name} size={58} />
+                  </View>
+                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12, marginTop: 5, textAlign: 'center' }} numberOfLines={1}>
+                    {fr.display_name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+      </View>
+
+      <View style={{ padding: 14 }}>
+        {tab === 'photos' ? (
+          photos.length === 0 ? (
+            <Text style={{ color: palette.muted, textAlign: 'center', marginTop: 24 }}>Belum ada foto.</Text>
+          ) : (
+            <View style={styles.photoGrid}>
+              {photos.map((ph) => {
+                const u = resolveMediaUrl(ph.url);
+                if (!u) return null;
+                return (
+                  <Pressable key={ph.id} onPress={() => setViewerImg(u)} style={styles.photoCell}>
+                    <Image source={{ uri: u }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                  </Pressable>
+                );
+              })}
+            </View>
+          )
+        ) : tab === 'reels' ? (
+          reels.length === 0 ? (
+            <Text style={{ color: palette.muted, textAlign: 'center', marginTop: 24 }}>Belum ada video Reels.</Text>
+          ) : (
+            <View style={styles.reelGrid}>
+              {reels.map((rl) => (
+                <Pressable
+                  key={rl.id}
+                  onPress={() => router.push('/(tabs)/reels')}
+                  style={[styles.reelTile, { backgroundColor: palette.surface, borderColor: palette.border }]}
+                >
+                  <View style={styles.reelThumb}>
+                    <Film size={30} color={palette.violet} />
+                  </View>
+                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13, marginTop: 6 }} numberOfLines={1}>
+                    {rl.caption || 'NUVORA Reel'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )
+        ) : posts.length === 0 ? (
+          <Text style={{ color: palette.muted, textAlign: 'center', marginTop: 18 }}>Belum ada postingan.</Text>
+        ) : (
+          posts.map((post) => (
+            <PostCard
+              key={post.id}
+              post={post}
+              palette={palette}
+              onReact={async (pid, type) => {
+                const res = await apiRequest(`/posts/${pid}/react`, { method: 'POST', body: { type } });
+                setPosts((prev) => prev.map((x) => (x.id === pid ? { ...x, user_reaction: res.reaction.active, reactions_count: res.reaction.count } : x)));
+              }}
+              onBookmark={async (pid) => {
+                const res = await apiRequest(`/posts/${pid}/bookmark`, { method: 'POST' });
+                setPosts((prev) => prev.map((x) => (x.id === pid ? { ...x, is_bookmarked: res.bookmarked ? 1 : 0 } : x)));
+              }}
+              onOpen={(pid) => router.push(`/post/${pid}`)}
+              onOpenProfile={(u) => router.push(`/user/${u}`)}
+              onRemoved={(pid) => setPosts((prev) => prev.filter((x) => x.id !== pid))}
+            />
+          ))
+        )}
+      </View>
+
+      <Modal visible={Boolean(viewerImg)} animationType="fade" transparent>
+        <View style={styles.lightbox}>
+          <Pressable onPress={() => setViewerImg(null)} style={styles.lightboxClose}>
+            <X size={24} color="#FFF" />
+          </Pressable>
+          {viewerImg ? <Image source={{ uri: viewerImg }} style={{ width: '96%', height: '82%' }} resizeMode="contain" /> : null}
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: Radius.lg, borderWidth: 1, overflow: 'hidden', marginBottom: 14 },
-  statsRow: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(128,128,128,0.18)' },
-  btn: { paddingVertical: 10, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center' },
+  coverWrap: { height: 170, width: '100%', backgroundColor: '#191C28' },
+  coverImg: { width: '100%', height: '100%' },
+  profileSheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, marginTop: -18, paddingHorizontal: 16, paddingBottom: 16 },
+  avatarCenterWrap: { alignItems: 'center', marginTop: -66 },
+  thoughtBubble: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderWidth: 1, marginBottom: -10, zIndex: 5, maxWidth: 200 },
+  avatarRing: { borderWidth: 4, borderRadius: 999, padding: 2 },
+  btn: { paddingVertical: 11, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  tabRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  tabPill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 99 },
+  friendsSection: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(128,128,128,0.18)' },
+  friendItem: { width: 74, alignItems: 'center', marginRight: 12 },
+  friendRing: { padding: 2, borderRadius: 99, borderWidth: 2 },
+  photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  photoCell: { width: '31.8%', aspectRatio: 1, borderRadius: 10, overflow: 'hidden', backgroundColor: '#191C28' },
+  reelGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  reelTile: { width: '48.2%', borderRadius: Radius.md, borderWidth: 1, padding: 10 },
+  reelThumb: { height: 125, borderRadius: 10, backgroundColor: '#0A0C14', alignItems: 'center', justifyContent: 'center' },
+  lightbox: { flex: 1, backgroundColor: 'rgba(4,6,12,0.95)', alignItems: 'center', justifyContent: 'center' },
+  lightboxClose: { position: 'absolute', top: 48, right: 20, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
 });

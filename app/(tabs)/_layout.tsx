@@ -2,48 +2,58 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
 import { Bell, Film, Home, Menu, MessageCircle, Radio, Users } from 'lucide-react-native';
+import { Avatar } from '@/components/Avatar';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
 import { useNuvoraTheme } from '@/theme/tokens';
 
 export default function TabsLayout() {
-  const { theme, locale, unreadMessages, unreadNotifs } = useAppStore();
+  const { user, theme, locale, unreadMessages, unreadNotifs, triggerHomeRefresh } = useAppStore();
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
   const HeaderActions = () => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginRight: 14 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: 12 }}>
       <Pressable
         onPress={() => router.push('/live')}
-        style={{ position: 'relative', padding: 6 }}
+        style={{ position: 'relative', padding: 5 }}
         accessibilityLabel="Live Studio"
       >
-        <Radio size={22} color={palette.danger} />
+        <Radio size={21} color={palette.danger} />
       </Pressable>
       <Pressable
         onPress={() => router.push('/(tabs)/alerts')}
-        style={{ position: 'relative', padding: 6 }}
+        style={{ position: 'relative', padding: 5 }}
         accessibilityLabel="Notifications"
       >
-        <Bell size={22} color={palette.text} />
+        <Bell size={21} color={palette.text} />
         {unreadNotifs > 0 && (
-          <View style={{ position: 'absolute', top: 1, right: 1, backgroundColor: palette.violet, borderRadius: 9, minWidth: 17, height: 17, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+          <View style={{ position: 'absolute', top: 0, right: 0, backgroundColor: palette.violet, borderRadius: 9, minWidth: 16, height: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
             <Text style={{ color: '#FFF', fontSize: 10, fontWeight: '800' }}>{unreadNotifs}</Text>
           </View>
         )}
       </Pressable>
       <Pressable
         onPress={() => router.push('/(tabs)/messages')}
-        style={{ position: 'relative', padding: 6 }}
+        style={{ position: 'relative', padding: 5 }}
         accessibilityLabel="Messages"
       >
-        <MessageCircle size={22} color={palette.text} />
+        <MessageCircle size={21} color={palette.text} />
         {unreadMessages > 0 && (
-          <View style={{ position: 'absolute', top: 1, right: 1, backgroundColor: palette.mint, borderRadius: 9, minWidth: 17, height: 17, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+          <View style={{ position: 'absolute', top: 0, right: 0, backgroundColor: palette.mint, borderRadius: 9, minWidth: 16, height: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
             <Text style={{ color: '#11131B', fontSize: 10, fontWeight: '800' }}>{unreadMessages}</Text>
           </View>
         )}
       </Pressable>
+      {user && (
+        <Pressable
+          onPress={() => router.push('/(tabs)/profile')}
+          style={{ marginLeft: 2, borderRadius: 99, borderWidth: 1.5, borderColor: palette.violet, padding: 1 }}
+          accessibilityLabel="My Profile"
+        >
+          <Avatar uri={user.avatar_url} name={user.display_name} size={28} />
+        </Pressable>
+      )}
     </View>
   );
 
@@ -68,6 +78,11 @@ export default function TabsLayout() {
       {/* 4 Clean Primary Bottom Tabs: Home, Reels, Friends, Menu */}
       <Tabs.Screen
         name="index"
+        listeners={{
+          tabPress: () => {
+            triggerHomeRefresh();
+          },
+        }}
         options={{
           title: t(locale, 'home'),
           headerTitle: 'NUVORA',

@@ -2,7 +2,7 @@
   "expo": {
     "name": "NUVORA",
     "slug": "nuvora",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "orientation": "portrait",
     "scheme": "nuvora",
     "userInterfaceStyle": "automatic",
@@ -26,6 +26,7 @@
     },
     "android": {
       "package": "dev.mierunai.nuvora",
+      "versionCode": 10600,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#11131B"
@@ -94,7 +95,7 @@
     },
     "extra": {
       "apiUrl": "https://mierunai.dev/api/v1",
-      "updateUrl": "https://mierunai.dev/api/nuvora.php"
+      "updateUrl": "https://dash.mierunai.dev/api/nuvora.php"
     }
   }
 }
