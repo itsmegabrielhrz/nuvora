@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
 import { Bell, Film, Home, Menu, MessageCircle, Radio, Users } from 'lucide-react-native';
@@ -7,12 +7,18 @@ import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
 import { useNuvoraTheme } from '@/theme/tokens';
 
-export default function TabsLayout() {
-  const { user, theme, locale, unreadMessages, unreadNotifs, triggerHomeRefresh } = useAppStore();
+// Memoized external header component so Tabs never unmount/remount header or Avatar on tab switch or badge poll
+const HeaderActions = React.memo(function HeaderActions() {
+  const theme = useAppStore((s) => s.theme);
+  const avatarUrl = useAppStore((s) => s.user?.avatar_url ?? null);
+  const displayName = useAppStore((s) => s.user?.display_name ?? '');
+  const hasUser = useAppStore((s) => Boolean(s.user));
+  const unreadNotifs = useAppStore((s) => s.unreadNotifs);
+  const unreadMessages = useAppStore((s) => s.unreadMessages);
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
-  const HeaderActions = () => (
+  return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: 12 }}>
       <Pressable
         onPress={() => router.push('/live')}
@@ -22,7 +28,7 @@ export default function TabsLayout() {
         <Radio size={21} color={palette.danger} />
       </Pressable>
       <Pressable
-        onPress={() => router.push('/(tabs)/alerts')}
+        onPress={() => router.navigate('/(tabs)/alerts')}
         style={{ position: 'relative', padding: 5 }}
         accessibilityLabel="Notifications"
       >
@@ -34,7 +40,7 @@ export default function TabsLayout() {
         )}
       </Pressable>
       <Pressable
-        onPress={() => router.push('/(tabs)/messages')}
+        onPress={() => router.navigate('/(tabs)/messages')}
         style={{ position: 'relative', padding: 5 }}
         accessibilityLabel="Messages"
       >
@@ -45,25 +51,37 @@ export default function TabsLayout() {
           </View>
         )}
       </Pressable>
-      {user && (
+      {hasUser && (
         <Pressable
-          onPress={() => router.push('/(tabs)/profile')}
+          onPress={() => router.navigate('/(tabs)/profile')}
           style={{ marginLeft: 2, borderRadius: 99, borderWidth: 1.5, borderColor: palette.violet, padding: 1 }}
           accessibilityLabel="My Profile"
         >
-          <Avatar uri={user.avatar_url} name={user.display_name} size={28} />
+          <Avatar uri={avatarUrl} name={displayName} size={28} />
         </Pressable>
       )}
     </View>
   );
+});
+
+export default function TabsLayout() {
+  const theme = useAppStore((s) => s.theme);
+  const locale = useAppStore((s) => s.locale);
+  const triggerHomeRefresh = useAppStore((s) => s.triggerHomeRefresh);
+  const palette = useNuvoraTheme(theme);
+
+  const renderHeaderRight = useCallback(() => <HeaderActions />, []);
 
   return (
     <Tabs
       screenOptions={{
+        lazy: true,
+        freezeOnBlur: true,
+        animation: 'none',
         headerStyle: { backgroundColor: palette.surface },
         headerTintColor: palette.text,
         headerShadowVisible: false,
-        headerRight: () => <HeaderActions />,
+        headerRight: renderHeaderRight,
         tabBarStyle: {
           backgroundColor: palette.surface,
           borderTopColor: palette.border,
@@ -78,11 +96,14 @@ export default function TabsLayout() {
       {/* 4 Clean Primary Bottom Tabs: Home, Reels, Friends, Menu */}
       <Tabs.Screen
         name="index"
-        listeners={{
+        listeners={({ navigation }) => ({
           tabPress: () => {
-            triggerHomeRefresh();
+            // Only reload Home when tapping Home while already on Home; switching from another tab is instant
+            if (navigation.isFocused()) {
+              triggerHomeRefresh();
+            }
           },
-        }}
+        })}
         options={{
           title: t(locale, 'home'),
           headerTitle: 'NUVORA',

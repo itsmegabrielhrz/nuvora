@@ -15,7 +15,7 @@ import {
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { BadgeCheck, Camera, Film, Image as ImageIcon, Pencil, Plus, Send, Sparkles, X } from 'lucide-react-native';
-import { apiRequest, resolveMediaUrl, uploadWithProgress } from '@/api/client';
+import { apiRequest, getCachedApiResponse, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
 import { StyledName } from '@/components/StyledName';
@@ -24,17 +24,22 @@ import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { PostItem } from '@/types/models';
 
 export default function ProfileScreen() {
-  const { user, theme, triggerOpenStory, setPickerActive } = useAppStore();
+  const user = useAppStore((s) => s.user);
+  const theme = useAppStore((s) => s.theme);
+  const triggerOpenStory = useAppStore((s) => s.triggerOpenStory);
+  const setPickerActive = useAppStore((s) => s.setPickerActive);
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
+  const username = user?.username ?? null;
+  const cachedProf = username ? getCachedApiResponse<any>(`/profile/${encodeURIComponent(username)}`) : null;
   const [tab, setTab] = useState<'all' | 'photos' | 'reels'>('all');
-  const [posts, setPosts] = useState<PostItem[]>([]);
-  const [photos, setPhotos] = useState<Array<{ id: string; post_id: string; url: string }>>([]);
-  const [reels, setReels] = useState<any[]>([]);
-  const [friends, setFriends] = useState<any[]>([]);
-  const [moodText, setMoodText] = useState<string>('Sedang memikirkan...');
-  const [loading, setLoading] = useState(true);
+  const [posts, setPosts] = useState<PostItem[]>(() => cachedProf?.posts || []);
+  const [photos, setPhotos] = useState<Array<{ id: string; post_id: string; url: string }>>(() => cachedProf?.photos || []);
+  const [reels, setReels] = useState<any[]>(() => cachedProf?.reels || []);
+  const [friends, setFriends] = useState<any[]>(() => cachedProf?.friends || []);
+  const [moodText, setMoodText] = useState<string>(() => cachedProf?.latest_mood?.note || cachedProf?.latest_mood?.mood_label || 'Sedang memikirkan...');
+  const [loading, setLoading] = useState(!cachedProf);
   const [viewerImg, setViewerImg] = useState<string | null>(null);
 
   // Profile Post Composer Modal
@@ -45,12 +50,12 @@ export default function ProfileScreen() {
   const [posting, setPosting] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
 
-  const username = user?.username ?? null;
   const loadProfile = useCallback(async () => {
     if (!username) return;
-    setLoading(true);
+    const path = `/profile/${encodeURIComponent(username)}`;
+    if (!getCachedApiResponse(path)) setLoading(true);
     try {
-      const res = await apiRequest<any>(`/profile/${encodeURIComponent(username)}`);
+      const res = await apiRequest<any>(path, { fresh: true });
       setPosts(res.posts || []);
       setPhotos(res.photos || []);
       setReels(res.reels || []);

@@ -112,7 +112,8 @@ const PostCardInner = function PostCard({
   onEdited,
   onRemoved,
 }: PostCardProps) {
-  const { user, triggerEmojiBurst } = useAppStore();
+  const currentUserId = useAppStore((s) => s.user?.id ?? null);
+  const triggerEmojiBurst = useAppStore((s) => s.triggerEmojiBurst);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [expanded, setExpanded] = useState(alwaysExpanded);
   const [localPoll, setLocalPoll] = useState<PostPoll | null>(post.poll || null);
@@ -138,7 +139,7 @@ const PostCardInner = function PostCard({
 
   if (hidden) return null;
 
-  const isOwner = Boolean(user && user.id === post.author_id);
+  const isOwner = Boolean(currentUserId && currentUserId === post.author_id);
   const activeObj = REACTION_LIST.find((r) => r.key === post.user_reaction);
 
   const handleVote = async (pollId: string, optionId: string) => {

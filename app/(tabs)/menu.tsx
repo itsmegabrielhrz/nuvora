@@ -27,7 +27,12 @@ import { useAppStore } from '@/store/useAppStore';
 import { PAID_THEMES, Radius, THEME_OPTIONS, ThemePreference, useNuvoraTheme } from '@/theme/tokens';
 
 export default function MenuHubScreen() {
-  const { user, theme, setTheme, unreadNotifs, unreadMessages, logout } = useAppStore();
+  const user = useAppStore((s) => s.user);
+  const theme = useAppStore((s) => s.theme);
+  const setTheme = useAppStore((s) => s.setTheme);
+  const unreadNotifs = useAppStore((s) => s.unreadNotifs);
+  const unreadMessages = useAppStore((s) => s.unreadMessages);
+  const logout = useAppStore((s) => s.logout);
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
@@ -66,7 +71,7 @@ export default function MenuHubScreen() {
       <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         {/* Profile Shortcut Card */}
         <Pressable
-          onPress={() => router.push('/(tabs)/profile')}
+          onPress={() => router.navigate('/(tabs)/profile')}
           style={[styles.profileCard, { backgroundColor: palette.surface, borderColor: palette.border }]}
         >
           <Avatar uri={user.avatar_url} name={user.display_name} size={52} />
@@ -126,7 +131,7 @@ export default function MenuHubScreen() {
           {gridShortcuts.map(({ label, desc, Icon, route, badge }) => (
             <Pressable
               key={route}
-              onPress={() => router.push(route as any)}
+              onPress={() => (route.startsWith('/(tabs)/') ? router.navigate(route as any) : router.push(route as any))}
               style={[styles.tile, { backgroundColor: palette.surface, borderColor: palette.border }]}
             >
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>

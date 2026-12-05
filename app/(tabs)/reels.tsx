@@ -64,7 +64,10 @@ function buildImageMeta(asset: ImagePicker.ImagePickerAsset): PickedMedia {
 }
 
 export default function ReelsScreen() {
-  const { user, theme, setPickerActive, triggerEmojiBurst } = useAppStore();
+  const user = useAppStore((s) => s.user);
+  const theme = useAppStore((s) => s.theme);
+  const setPickerActive = useAppStore((s) => s.setPickerActive);
+  const triggerEmojiBurst = useAppStore((s) => s.triggerEmojiBurst);
   const userId = user?.id ?? null;
   const palette = useNuvoraTheme(theme);
   const router = useRouter();

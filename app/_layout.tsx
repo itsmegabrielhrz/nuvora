@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, AppState, View } from 'react-native';
+import { enableFreeze } from 'react-native-screens';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
@@ -10,6 +11,9 @@ import { registerBackgroundNotificationTask, syncNotificationsAndNotify } from '
 import { registerForPushNotificationsAsync } from '@/services/pushNotifications';
 import { useAppStore } from '@/store/useAppStore';
 import { useNuvoraTheme } from '@/theme/tokens';
+
+// Freeze off-screen tabs & stack screens natively so switching views is instant with zero background JS work
+enableFreeze(true);
 
 function navigateFromLink(router: ReturnType<typeof useRouter>, linkUrl?: string | null) {
   if (!linkUrl) {
@@ -47,8 +51,13 @@ function navigateFromLink(router: ReturnType<typeof useRouter>, linkUrl?: string
 }
 
 export default function RootLayout() {
-  const { hydrated, user, theme, bootstrap, setUnreadNotifs, setUnreadMessages } = useAppStore();
-  const userId = user?.id ?? null;
+  // Fine-grained selectors: badge/polling updates never re-render the root Stack
+  const hydrated = useAppStore((s) => s.hydrated);
+  const userId = useAppStore((s) => s.user?.id ?? null);
+  const theme = useAppStore((s) => s.theme);
+  const bootstrap = useAppStore((s) => s.bootstrap);
+  const setUnreadCounts = useAppStore((s) => s.setUnreadCounts);
+
   const palette = useNuvoraTheme(theme);
   const segments = useSegments();
   const router = useRouter();
@@ -76,7 +85,7 @@ export default function RootLayout() {
     }
   }, [userId]);
 
-  // Ensure leaving the app to background and reopening lands on Home + triggers immediate notification sync
+  // Foreground resume sync (pauses cleanly when backgrounded)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
       const prev = appStateRef.current;
@@ -86,10 +95,7 @@ export default function RootLayout() {
         if (st.user) {
           syncNotificationsAndNotify()
             .then((r) => {
-              if (r) {
-                setUnreadNotifs(r.unread);
-                setUnreadMessages(r.unreadMessages);
-              }
+              if (r) setUnreadCounts(r.unread, r.unreadMessages);
             })
             .catch(() => {});
           registerForPushNotificationsAsync().catch(() => {});
@@ -100,7 +106,7 @@ export default function RootLayout() {
       }
     });
     return () => sub.remove();
-  }, [router, setUnreadNotifs, setUnreadMessages]);
+  }, [router, setUnreadCounts]);
 
   // Tap on OS Notification Bar -> Navigate directly to the Post / Chat / Profile / Reel
   useEffect(() => {
@@ -111,26 +117,27 @@ export default function RootLayout() {
     return () => sub.remove();
   }, [router]);
 
-  // Fast 3s Foreground Real-Time Sync (paired with Android/iOS BackgroundFetch + Server Expo Push)
+  // Lightweight 12s foreground sync (skips when app is backgrounded & avoids redundant re-renders)
   useEffect(() => {
     if (!userId) return;
     let active = true;
 
     const runSync = async () => {
+      if (AppState.currentState !== 'active') return;
       const r = await syncNotificationsAndNotify();
       if (active && r) {
-        setUnreadNotifs(r.unread);
-        setUnreadMessages(r.unreadMessages);
+        setUnreadCounts(r.unread, r.unreadMessages);
       }
     };
 
-    runSync();
-    const timer = setInterval(runSync, 3000);
+    const initial = setTimeout(runSync, 1500);
+    const timer = setInterval(runSync, 12000);
     return () => {
       active = false;
+      clearTimeout(initial);
       clearInterval(timer);
     };
-  }, [userId, setUnreadNotifs, setUnreadMessages]);
+  }, [userId, setUnreadCounts]);
 
   if (!hydrated) {
     return (
@@ -152,11 +159,14 @@ export default function RootLayout() {
             headerTintColor: palette.text,
             headerShadowVisible: false,
             contentStyle: { backgroundColor: palette.bg },
+            freezeOnBlur: true,
+            animation: 'fade_from_bottom',
+            animationDuration: 150,
           }}
         >
           <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
           <Stack.Screen name="(auth)/register" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'none' }} />
           <Stack.Screen name="post/[id]" options={{ title: 'Post' }} />
           <Stack.Screen name="chat/[id]" options={{ title: 'Conversation' }} />
           <Stack.Screen name="user/[username]" options={{ title: 'Profile' }} />

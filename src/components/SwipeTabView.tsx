@@ -25,13 +25,13 @@ export function SwipeTabView({ currentIndex, children }: SwipeTabViewProps) {
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_evt, g) =>
-          Math.abs(g.dx) > 28 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
+          Math.abs(g.dx) > 36 && Math.abs(g.dx) > Math.abs(g.dy) * 1.8,
         onPanResponderRelease: (_evt, g) => {
-          if (Math.abs(g.dx) < 68) return;
+          if (Math.abs(g.dx) < 72) return;
           if (g.dx < 0 && currentIndex < TAB_ORDER.length - 1) {
-            router.replace(TAB_ORDER[currentIndex + 1] as any);
+            router.navigate(TAB_ORDER[currentIndex + 1] as any);
           } else if (g.dx > 0 && currentIndex > 0) {
-            router.replace(TAB_ORDER[currentIndex - 1] as any);
+            router.navigate(TAB_ORDER[currentIndex - 1] as any);
           }
         },
       }),

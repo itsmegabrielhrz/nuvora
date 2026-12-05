@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, AppState, Easing, Platform, Text, TextStyle, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import Svg, { Defs, LinearGradient, Stop, Text as SvgText } from 'react-native-svg';
 import { useAppStore } from '@/store/useAppStore';
 
@@ -312,7 +313,7 @@ function ensureTfxClock() {
     tfxTimer = setInterval(() => {
       const t = Date.now() / 1000;
       tfxListeners.forEach((cb) => cb(t));
-    }, 50); // 20 FPS — smooth per-letter motion with low mobile CPU usage
+    }, 66); // ~15 FPS — smooth per-letter motion with ultra-low JS thread load
   }
 }
 
@@ -354,7 +355,12 @@ function TitleFxNativeText({
     statesRef.current = chars.map((_, idx) => ({ seed: (idx + 1) * 13.37 }));
   }
 
-  useEffect(() => subscribeTfxClock(setTick), []);
+  // Subscribe ONLY while this screen is focused; blurred tabs consume 0 CPU ticks
+  useFocusEffect(
+    useCallback(() => {
+      return subscribeTfxClock(setTick);
+    }, [])
+  );
 
   const fn = TITLEFX_FNS[effect];
   const unitPx = fontSize * 0.055;
@@ -416,7 +422,7 @@ interface StyledNameProps {
   style?: TextStyle;
 }
 
-export function StyledName({
+export const StyledName = React.memo(function StyledName({
   name,
   nameColor,
   nameGradient,
@@ -583,4 +589,4 @@ export function StyledName({
     return <Animated.View style={animStyle}>{inner}</Animated.View>;
   }
   return <>{inner}</>;
-}
+});

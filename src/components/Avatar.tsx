@@ -9,7 +9,7 @@ interface AvatarProps {
   size?: number;
 }
 
-export function Avatar({ uri, name, size = 40 }: AvatarProps) {
+export const Avatar = React.memo(function Avatar({ uri, name, size = 40 }: AvatarProps) {
   const resolved = resolveMediaUrl(uri);
   const [failed, setFailed] = useState(false);
 
@@ -44,7 +44,7 @@ export function Avatar({ uri, name, size = 40 }: AvatarProps) {
       <Text style={[styles.initials, { fontSize: Math.max(12, Math.round(size * 0.36)) }]}>{initials}</Text>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   fallback: {

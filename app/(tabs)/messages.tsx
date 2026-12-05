@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Plus, Search, Trash2, Users, X } from 'lucide-react-native';
-import { apiRequest } from '@/api/client';
+import { apiRequest, getCachedApiResponse } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { StyledName } from '@/components/StyledName';
 import { useAppStore } from '@/store/useAppStore';
@@ -24,15 +24,17 @@ import { ConversationItem } from '@/types/models';
 type InboxFilter = 'all' | 'unread' | 'friends' | 'groups' | 'requests' | 'archived';
 
 export default function MessagesScreen() {
-  const { theme, refreshMe } = useAppStore();
+  const theme = useAppStore((s) => s.theme);
+  const refreshMe = useAppStore((s) => s.refreshMe);
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
-  const [items, setItems] = useState<ConversationItem[]>([]);
+  const initCached = getCachedApiResponse<{ conversations?: ConversationItem[]; requests_count?: number }>('/messages?filter=all&q=');
+  const [items, setItems] = useState<ConversationItem[]>(() => initCached?.conversations || []);
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [searchQ, setSearchQ] = useState('');
-  const [reqCount, setReqCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [reqCount, setReqCount] = useState(() => initCached?.requests_count || 0);
+  const [loading, setLoading] = useState(!initCached);
 
   // Create Group Modal
   const [groupOpen, setGroupOpen] = useState(false);
@@ -41,11 +43,17 @@ export default function MessagesScreen() {
   const [creatingGroup, setCreatingGroup] = useState(false);
 
   const load = useCallback(async (f: InboxFilter = filter, q: string = searchQ) => {
-    setLoading(true);
+    const path = `/messages?filter=${encodeURIComponent(f)}&q=${encodeURIComponent(q.trim())}`;
+    const cached = getCachedApiResponse<{ conversations?: ConversationItem[]; requests_count?: number }>(path);
+    if (cached) {
+      setItems(cached.conversations || []);
+      setReqCount(cached.requests_count || 0);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
-      const res = await apiRequest<{ conversations: ConversationItem[]; requests_count?: number }>(
-        `/messages?filter=${encodeURIComponent(f)}&q=${encodeURIComponent(q.trim())}`
-      );
+      const res = await apiRequest<{ conversations: ConversationItem[]; requests_count?: number }>(path, { fresh: true });
       setItems(res.conversations || []);
       setReqCount(res.requests_count || 0);
     } finally {

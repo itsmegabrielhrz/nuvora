@@ -42,6 +42,7 @@ interface AppState {
   refreshMe: () => Promise<void>;
   setUnreadNotifs: (n: number) => void;
   setUnreadMessages: (n: number) => void;
+  setUnreadCounts: (notifs: number, messages: number) => void;
   triggerHomeRefresh: () => void;
   triggerOpenStory: () => void;
   triggerEmojiBurst: (symbol: string) => void;
@@ -220,8 +221,18 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
-  setUnreadNotifs: (n) => set({ unreadNotifs: n }),
-  setUnreadMessages: (n) => set({ unreadMessages: n }),
+  setUnreadNotifs: (n) => {
+    if (get().unreadNotifs !== n) set({ unreadNotifs: n });
+  },
+  setUnreadMessages: (n) => {
+    if (get().unreadMessages !== n) set({ unreadMessages: n });
+  },
+  setUnreadCounts: (notifs, messages) => {
+    const s = get();
+    if (s.unreadNotifs !== notifs || s.unreadMessages !== messages) {
+      set({ unreadNotifs: notifs, unreadMessages: messages });
+    }
+  },
   triggerHomeRefresh: () => set((s) => ({ homeRefreshTick: s.homeRefreshTick + 1 })),
   triggerOpenStory: () => set((s) => ({ openStoryTick: s.openStoryTick + 1 })),
   triggerEmojiBurst: (symbol) => {

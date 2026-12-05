@@ -19,7 +19,7 @@ import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { PostItem } from '@/types/models';
 
 export default function ExploreScreen() {
-  const { theme } = useAppStore();
+  const theme = useAppStore((s) => s.theme);
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 

@@ -2,26 +2,27 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Shield } from 'lucide-react-native';
-import { apiRequest } from '@/api/client';
+import { apiRequest, getCachedApiResponse } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { SwipeTabView } from '@/components/SwipeTabView';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 
 export default function FriendsTabScreen() {
-  const { user, theme } = useAppStore();
-  const userId = user?.id ?? null;
+  const userId = useAppStore((s) => s.user?.id ?? null);
+  const theme = useAppStore((s) => s.theme);
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
-  const [incoming, setIncoming] = useState<any[]>([]);
-  const [friends, setFriends] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cached = getCachedApiResponse<{ incoming?: any[]; friends?: any[] }>('/friends');
+  const [incoming, setIncoming] = useState<any[]>(() => cached?.incoming || []);
+  const [friends, setFriends] = useState<any[]>(() => cached?.friends || []);
+  const [loading, setLoading] = useState(!cached);
 
   const load = useCallback(async () => {
     if (!userId) return;
-    setLoading(true);
+    if (!getCachedApiResponse('/friends')) setLoading(true);
     try {
-      const res = await apiRequest<{ incoming: any[]; friends: any[] }>('/friends');
+      const res = await apiRequest<{ incoming: any[]; friends: any[] }>('/friends', { fresh: true });
       setIncoming(res.incoming || []);
       setFriends(res.friends || []);
     } catch {

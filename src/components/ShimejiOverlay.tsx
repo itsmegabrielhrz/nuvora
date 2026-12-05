@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Image, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, Dimensions, Image, PanResponder, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Ellipse, Line, Path, Polygon, Rect } from 'react-native-svg';
 import { getSiteOrigin } from '@/api/client';
 import { useAppStore } from '@/store/useAppStore';
@@ -29,7 +29,7 @@ const QUOTES: Record<string, string[]> = {
   cyber: ['NEON SYNC', 'SYSTEM OK'],
 };
 
-function MascotVector({ theme }: { theme: ThemePreference }) {
+const MascotVector = React.memo(function MascotVector({ theme }: { theme: ThemePreference }) {
   if (theme === 'cinnamoroll') {
     return (
       <Svg width={PET_SIZE} height={PET_SIZE} viewBox="0 0 80 80">
@@ -120,7 +120,7 @@ function MascotVector({ theme }: { theme: ThemePreference }) {
       <Path d="M36 50 Q40 54 44 50" fill="none" stroke="#2A1B1E" strokeWidth="2.2" strokeLinecap="round" />
     </Svg>
   );
-}
+});
 
 function ShimejiBuddy({
   index,
@@ -149,18 +149,27 @@ function ShimejiBuddy({
   const movedRef = useRef(false);
 
   const animPos = useRef(new Animated.ValueXY({ x: posX.current, y: posY.current })).current;
+  const bobAnim = useRef(new Animated.Value(0)).current;
+  const winRef = useRef(Dimensions.get('window'));
   const [facingRight, setFacingRight] = useState(velX.current > 0);
   const [kuromiFrame, setKuromiFrame] = useState('0000');
   const [speech, setSpeech] = useState<string | null>(null);
-  const [bobY, setBobY] = useState(0);
 
   useEffect(() => {
+    const dimSub = Dimensions.addEventListener('change', ({ window }) => {
+      winRef.current = window;
+    });
     let tick = index * 11;
     let frameIdx = index * 2;
+    let appActive = AppState.currentState === 'active';
+    const appSub = AppState.addEventListener('change', (st) => {
+      appActive = st === 'active';
+    });
 
     const id = setInterval(() => {
+      if (!appActive) return;
       tick++;
-      const win = Dimensions.get('window');
+      const win = winRef.current;
       const w = win.width;
       const curFloor = Math.max(120, win.height - 114);
       const m = modeRef.current;
@@ -178,7 +187,7 @@ function ShimejiBuddy({
         posY.current = Math.max(82, posY.current - 5);
         climbTicksRef.current += 1;
         animPos.setValue({ x: posX.current, y: posY.current });
-        setBobY(tick % 2 === 0 ? -3 : 0);
+        bobAnim.setValue(tick % 2 === 0 ? -3 : 0);
         if (posY.current <= 94 || climbTicksRef.current > 30) {
           modeRef.current = 'fall';
           velX.current = wallSideRef.current === 'left' ? Math.abs(velX.current) : -Math.abs(velX.current);
@@ -210,10 +219,10 @@ function ShimejiBuddy({
           }
         }
         animPos.setValue({ x: posX.current, y: posY.current });
-        setBobY(tick % 2 === 0 ? -4 : 0);
+        bobAnim.setValue(tick % 2 === 0 ? -4 : 0);
         if (tick % 48 === 0) {
           modeRef.current = 'idle';
-          setBobY(0);
+          bobAnim.setValue(0);
         }
       } else if (m === 'idle') {
         if (tick % 24 === 0) {
@@ -224,7 +233,7 @@ function ShimejiBuddy({
           }
         }
       } else if (m === 'bounce') {
-        setBobY(tick % 2 === 0 ? -12 : 0);
+        bobAnim.setValue(tick % 2 === 0 ? -12 : 0);
       }
 
       if (theme === 'kuromi') {
@@ -232,10 +241,14 @@ function ShimejiBuddy({
         frameIdx = (frameIdx + 1) % seq.length;
         setKuromiFrame(seq[frameIdx]);
       }
-    }, 140);
+    }, 160);
 
-    return () => clearInterval(id);
-  }, [index, theme, animPos]);
+    return () => {
+      clearInterval(id);
+      dimSub.remove();
+      appSub.remove();
+    };
+  }, [index, theme, animPos, bobAnim]);
 
   const panResponder = useRef(
     PanResponder.create({
@@ -290,11 +303,11 @@ function ShimejiBuddy({
           <Text style={{ color: palette.text, fontSize: 11, fontWeight: '800' }}>{speech}</Text>
         </View>
       )}
-      <View
+      <Animated.View
         style={{
           width: PET_SIZE,
           height: PET_SIZE,
-          transform: [{ translateY: bobY }, { scaleX: facingRight ? -1 : 1 }],
+          transform: [{ translateY: bobAnim }, { scaleX: facingRight ? -1 : 1 }],
         }}
       >
         {theme === 'kuromi' ? (
@@ -302,13 +315,18 @@ function ShimejiBuddy({
         ) : (
           <MascotVector theme={theme} />
         )}
-      </View>
+      </Animated.View>
     </Animated.View>
   );
 }
 
-export function ShimejiOverlay() {
-  const { user, theme, showShimeji, shimejiCount, showEmojiEffects, emojiBurst } = useAppStore();
+export const ShimejiOverlay = React.memo(function ShimejiOverlay() {
+  const hasUser = useAppStore((s) => Boolean(s.user));
+  const theme = useAppStore((s) => s.theme);
+  const showShimeji = useAppStore((s) => s.showShimeji);
+  const shimejiCount = useAppStore((s) => s.shimejiCount);
+  const showEmojiEffects = useAppStore((s) => s.showEmojiEffects);
+  const emojiBurst = useAppStore((s) => s.emojiBurst);
   const palette = useNuvoraTheme(theme);
   const dims = Dimensions.get('window');
 
@@ -333,7 +351,7 @@ export function ShimejiOverlay() {
     }).start(() => setBurstItems([]));
   }, [emojiBurst, showEmojiEffects, burstAnim, dims.width]);
 
-  const activeShimeji = Boolean(user && showShimeji && SHIMEJI_THEMES.includes(theme));
+  const activeShimeji = Boolean(hasUser && showShimeji && SHIMEJI_THEMES.includes(theme));
   const count = Math.max(1, Math.min(5, shimejiCount || 1));
 
   // Preload Kuromi frames once when Kuromi theme is active
@@ -380,7 +398,7 @@ export function ShimejiOverlay() {
         ))}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   petWrap: {

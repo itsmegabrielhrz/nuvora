@@ -21,7 +21,7 @@ import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { CommunityItem } from '@/types/models';
 
 export default function CommunitiesScreen() {
-  const { theme } = useAppStore();
+  const theme = useAppStore((s) => s.theme);
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 

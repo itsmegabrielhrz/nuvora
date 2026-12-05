@@ -18,7 +18,7 @@ import { useRouter } from 'expo-router';
 import { ResizeMode, Video } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
 import { Image as ImageIcon, Plus, Send, Trash2, X } from 'lucide-react-native';
-import { apiRequest, resolveMediaUrl, uploadWithProgress } from '@/api/client';
+import { apiRequest, getCachedApiResponse, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
 import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/ReactionBadge';
@@ -34,7 +34,13 @@ interface SelectedMedia {
 }
 
 export default function HomeFeedScreen() {
-  const { user, theme, locale, homeRefreshTick, openStoryTick, refreshMe, setPickerActive } = useAppStore();
+  const user = useAppStore((s) => s.user);
+  const theme = useAppStore((s) => s.theme);
+  const locale = useAppStore((s) => s.locale);
+  const homeRefreshTick = useAppStore((s) => s.homeRefreshTick);
+  const openStoryTick = useAppStore((s) => s.openStoryTick);
+  const refreshMe = useAppStore((s) => s.refreshMe);
+  const setPickerActive = useAppStore((s) => s.setPickerActive);
   const userId = user?.id ?? null;
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
@@ -43,10 +49,11 @@ export default function HomeFeedScreen() {
   const lastStoryTickRef = useRef(openStoryTick);
 
   const [tab, setTab] = useState<'for_you' | 'friends'>('for_you');
-  const [posts, setPosts] = useState<PostItem[]>([]);
-  const [stories, setStories] = useState<StoryItem[]>([]);
-  const [dailyPrompt, setDailyPrompt] = useState<{ tag: string; prompt: string; date: string } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCache = getCachedApiResponse<{ posts?: PostItem[]; stories?: StoryItem[]; daily_prompt?: any }>('/feed?tab=for_you&page=1');
+  const [posts, setPosts] = useState<PostItem[]>(() => initialCache?.posts || []);
+  const [stories, setStories] = useState<StoryItem[]>(() => initialCache?.stories || []);
+  const [dailyPrompt, setDailyPrompt] = useState<{ tag: string; prompt: string; date: string } | null>(() => initialCache?.daily_prompt || null);
+  const [loading, setLoading] = useState(!initialCache?.posts?.length);
   const [refreshing, setRefreshing] = useState(false);
 
   // Facebook-style Post Composer Modal + Optional Poll
@@ -112,14 +119,23 @@ export default function HomeFeedScreen() {
   const loadFeed = useCallback(
     async (showLoader = false) => {
       if (!userId) return; // Prevents "Authentication required" popup while redirecting to login
-      if (showLoader) setLoading(true);
+      const path = `/feed?tab=${tab}&page=1`;
+      const cached = getCachedApiResponse<{ posts?: PostItem[]; stories?: StoryItem[]; daily_prompt?: any }>(path);
+      if (cached?.posts?.length) {
+        setPosts(cached.posts);
+        if (cached.stories) setStories(cached.stories);
+        if (cached.daily_prompt) setDailyPrompt(cached.daily_prompt);
+        setLoading(false);
+      } else if (showLoader) {
+        setLoading(true);
+      }
       try {
-        const res = await apiRequest<{ posts: PostItem[]; stories: StoryItem[]; daily_prompt?: any }>(`/feed?tab=${tab}&page=1`);
+        const res = await apiRequest<{ posts: PostItem[]; stories: StoryItem[]; daily_prompt?: any }>(path, { fresh: true });
         setPosts(res.posts || []);
         setStories(res.stories || []);
         if (res.daily_prompt) setDailyPrompt(res.daily_prompt);
       } catch (err: any) {
-        if (err?.status !== 401) {
+        if (err?.status !== 401 && !cached?.posts?.length) {
           Alert.alert('Feed Error', err?.message || 'Unable to load feed.');
         }
       } finally {
@@ -179,7 +195,7 @@ export default function HomeFeedScreen() {
     }
   };
 
-  const handleReact = async (postId: string, type: string) => {
+  const handleReact = useCallback(async (postId: string, type: string) => {
     try {
       const res = await apiRequest<{ reaction: { active: any; count: number } }>(`/posts/${postId}/react`, {
         method: 'POST',
@@ -195,18 +211,18 @@ export default function HomeFeedScreen() {
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }
-  };
+  }, []);
 
-  const handleBookmark = async (postId: string) => {
+  const handleBookmark = useCallback(async (postId: string) => {
     try {
       const res = await apiRequest<{ bookmarked: boolean }>(`/posts/${postId}/bookmark`, { method: 'POST' });
       setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, is_bookmarked: res.bookmarked ? 1 : 0 } : p)));
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }
-  };
+  }, []);
 
-  const handleRepost = async (postId: string) => {
+  const handleRepost = useCallback(async (postId: string) => {
     Alert.alert('Share Post', 'Share / repost this to your feed?', [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -221,7 +237,25 @@ export default function HomeFeedScreen() {
         },
       },
     ]);
-  };
+  }, [loadFeed]);
+
+  const handleOpenPost = useCallback((id: string) => router.push(`/post/${id}`), [router]);
+  const handleOpenProfile = useCallback((uname: string) => router.push(`/user/${uname}`), [router]);
+
+  const renderPostItem = useCallback(
+    ({ item }: { item: PostItem }) => (
+      <PostCard
+        post={item}
+        palette={palette}
+        onReact={handleReact}
+        onBookmark={handleBookmark}
+        onRepost={handleRepost}
+        onOpen={handleOpenPost}
+        onOpenProfile={handleOpenProfile}
+      />
+    ),
+    [palette, handleReact, handleBookmark, handleRepost, handleOpenPost, handleOpenProfile]
+  );
 
   const pickMedia = async () => {
     setPickerActive(true);
@@ -458,17 +492,7 @@ export default function HomeFeedScreen() {
             </View>
           )
         }
-        renderItem={({ item }) => (
-          <PostCard
-            post={item}
-            palette={palette}
-            onReact={handleReact}
-            onBookmark={handleBookmark}
-            onRepost={handleRepost}
-            onOpen={(id) => router.push(`/post/${id}`)}
-            onOpenProfile={(uname) => router.push(`/user/${uname}`)}
-          />
-        )}
+        renderItem={renderPostItem}
       />
 
       {/* Facebook-style Post Composer Modal */}

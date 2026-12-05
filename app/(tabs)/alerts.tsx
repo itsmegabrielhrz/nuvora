@@ -2,24 +2,26 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
-import { apiRequest } from '@/api/client';
+import { apiRequest, getCachedApiResponse } from '@/api/client';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { NotificationItem } from '@/types/models';
 
 export default function AlertsTabScreen() {
-  const { user, theme, refreshMe } = useAppStore();
-  const userId = user?.id ?? null;
+  const userId = useAppStore((s) => s.user?.id ?? null);
+  const theme = useAppStore((s) => s.theme);
+  const refreshMe = useAppStore((s) => s.refreshMe);
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
-  const [items, setItems] = useState<NotificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cached = getCachedApiResponse<{ notifications?: NotificationItem[] }>('/notifications');
+  const [items, setItems] = useState<NotificationItem[]>(() => cached?.notifications || []);
+  const [loading, setLoading] = useState(!cached);
 
   const load = useCallback(async () => {
     if (!userId) return;
-    setLoading(true);
+    if (!getCachedApiResponse('/notifications')) setLoading(true);
     try {
-      const res = await apiRequest<{ notifications: NotificationItem[] }>('/notifications');
+      const res = await apiRequest<{ notifications: NotificationItem[] }>('/notifications', { fresh: true });
       setItems(res.notifications || []);
     } finally {
       setLoading(false);
