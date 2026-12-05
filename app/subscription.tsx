@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Crown, Sparkles } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
-import { NAME_FONTS, NAME_GRADIENTS, NAME_SOLIDS, StyledName } from '@/components/StyledName';
+import { NAME_EFFECTS, NAME_FONTS, NAME_GRADIENTS, NAME_SOLIDS, StyledName } from '@/components/StyledName';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 
@@ -19,6 +19,7 @@ export default function SubscriptionScreen() {
   const [nameColor, setNameColor] = useState<string>(user?.name_color || '');
   const [nameGradient, setNameGradient] = useState<string>(user?.name_gradient || '');
   const [nameFont, setNameFont] = useState<string>(user?.name_font || 'default');
+  const [nameEffect, setNameEffect] = useState<string>(user?.name_effect || 'none');
 
   useEffect(() => {
     apiRequest<{ plans: any[]; active_sub: any; is_premium?: boolean; name_style?: any }>('/subscription')
@@ -30,6 +31,7 @@ export default function SubscriptionScreen() {
           setNameColor(res.name_style.name_color || '');
           setNameGradient(res.name_style.name_gradient || '');
           setNameFont(res.name_style.name_font || 'default');
+          setNameEffect(res.name_style.name_effect || 'none');
         }
       })
       .finally(() => setLoading(false));
@@ -37,7 +39,7 @@ export default function SubscriptionScreen() {
 
   const saveNameStyle = async () => {
     if (!isPremium) {
-      Alert.alert('Khusus Plus & Creator Pro', 'Aktifkan paket NUVORA Plus atau Creator Pro untuk menggunakan warna, font, & gradient nama.');
+      Alert.alert('Khusus Plus & Creator Pro', 'Aktifkan paket NUVORA Plus atau Creator Pro untuk menggunakan warna, font, gradient, & animasi nama.');
       return;
     }
     setSaving(true);
@@ -48,6 +50,7 @@ export default function SubscriptionScreen() {
           name_color: nameGradient ? '' : nameColor,
           name_gradient: nameGradient,
           name_font: nameFont,
+          name_effect: nameEffect,
         },
       });
       await refreshMe().catch(() => {});
@@ -104,6 +107,7 @@ export default function SubscriptionScreen() {
             nameColor={nameGradient ? null : nameColor}
             nameGradient={nameGradient || null}
             nameFont={nameFont}
+            nameEffect={nameEffect}
             fallbackColor={palette.text}
             fontSize={20}
             fontWeight="800"
@@ -165,7 +169,7 @@ export default function SubscriptionScreen() {
 
         {/* Font Styles */}
         <Text style={[styles.sectionLbl, { color: palette.text }]}>Gaya Font</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 16 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 14 }}>
           {NAME_FONTS.map((f) => {
             const active = nameFont === f.key;
             return (
@@ -182,6 +186,30 @@ export default function SubscriptionScreen() {
                 ]}
               >
                 <Text style={{ color: active ? palette.violet : palette.text, fontWeight: '700', fontSize: 12 }}>{f.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Display Name Animation Effects */}
+        <Text style={[styles.sectionLbl, { color: palette.text }]}>Efek Animasi Display Name</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 16 }}>
+          {NAME_EFFECTS.map((ef) => {
+            const active = nameEffect === ef.key;
+            return (
+              <Pressable
+                key={ef.key}
+                onPress={() => setNameEffect(ef.key)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? palette.mintSoft : palette.elevated,
+                    borderColor: active ? palette.mint : palette.border,
+                    borderWidth: 1,
+                  },
+                ]}
+              >
+                <Text style={{ color: active ? palette.mint : palette.text, fontWeight: '700', fontSize: 12 }}>{ef.label}</Text>
               </Pressable>
             );
           })}
@@ -214,7 +242,8 @@ export default function SubscriptionScreen() {
             ))}
             {pl.code !== 'free' && (
               <>
-                <Text style={{ color: palette.mint, marginTop: 4, fontWeight: '700' }}>- Custom Display Name Color, Font &amp; Gradient</Text>
+                <Text style={{ color: palette.mint, marginTop: 4, fontWeight: '700' }}>- Custom Display Name Color, Font, Gradient &amp; Efek Animasi</Text>
+                <Text style={{ color: palette.mint, marginTop: 4, fontWeight: '700' }}>- Tema Shimeji Eksklusif (Kuromi, Cinnamoroll, Pikachu, Miku Teal)</Text>
                 <Text style={{ color: palette.mint, marginTop: 4, fontWeight: '700' }}>- Animated GIF Profile Avatar &amp; Cover</Text>
               </>
             )}

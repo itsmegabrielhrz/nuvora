@@ -110,6 +110,7 @@ export default function MessagesScreen() {
                   nameColor={(item.peer as any)?.name_color}
                   nameGradient={(item.peer as any)?.name_gradient}
                   nameFont={(item.peer as any)?.name_font}
+                  nameEffect={(item.peer as any)?.name_effect}
                   fallbackColor={palette.text}
                   fontSize={15}
                   fontWeight="700"

@@ -13,6 +13,7 @@ export interface UserProfile {
   name_color?: string | null;
   name_gradient?: string | null;
   name_font?: string | null;
+  name_effect?: string | null;
   admin_role?: string | null;
   subscription_tier?: 'free' | 'plus' | 'creator' | string;
   layout_preset: 'classic' | 'showcase' | 'minimal' | 'creator';
@@ -23,8 +24,11 @@ export interface UserProfile {
   total_xp: number;
   level: number;
   locale?: 'en' | 'id';
-  theme?: 'system' | 'dark' | 'light' | 'cyber' | 'cartoon';
+  theme?: 'system' | 'dark' | 'light' | 'cyber' | 'cartoon' | 'cartoon_dark' | 'winter' | 'neko' | 'kuromi' | 'cinnamoroll' | 'pikachu' | 'hatsune';
   profile_visibility?: 'public' | 'friends' | 'private';
+  show_shimeji?: number | boolean;
+  show_emoji_effects?: number | boolean;
+  show_name_effects?: number | boolean;
 }
 
 export interface PostMedia {
@@ -57,6 +61,7 @@ export interface PostItem {
   name_color?: string | null;
   name_gradient?: string | null;
   name_font?: string | null;
+  name_effect?: string | null;
   is_spotlight?: number | boolean;
   is_pinned?: number | boolean;
   is_muted_notif?: number | boolean;
@@ -101,6 +106,7 @@ export interface CommentItem {
   name_color?: string | null;
   name_gradient?: string | null;
   name_font?: string | null;
+  name_effect?: string | null;
   content: string;
   media_url?: string | null;
   created_at: string;

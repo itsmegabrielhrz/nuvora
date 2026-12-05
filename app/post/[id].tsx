@@ -208,6 +208,7 @@ export default function PostDetailScreen() {
                         nameColor={cm.name_color}
                         nameGradient={cm.name_gradient}
                         nameFont={cm.name_font}
+                        nameEffect={cm.name_effect}
                         fallbackColor={palette.text}
                         fontSize={13}
                         fontWeight="700"
@@ -246,6 +247,7 @@ export default function PostDetailScreen() {
                                 nameColor={rep.name_color}
                                 nameGradient={rep.name_gradient}
                                 nameFont={rep.name_font}
+                                nameEffect={rep.name_effect}
                                 fallbackColor={palette.text}
                                 fontSize={12}
                                 fontWeight="700"

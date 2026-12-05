@@ -5,11 +5,20 @@ import { Locale } from '@/i18n';
 import { ThemePreference } from '@/theme/tokens';
 import { UserProfile } from '@/types/models';
 
+export interface EmojiBurstEvent {
+  id: number;
+  symbol: string;
+}
+
 interface AppState {
   hydrated: boolean;
   user: UserProfile | null;
   theme: ThemePreference;
   locale: Locale;
+  showShimeji: boolean;
+  showEmojiEffects: boolean;
+  showNameEffects: boolean;
+  emojiBurst: EmojiBurstEvent | null;
   unreadNotifs: number;
   unreadMessages: number;
   homeRefreshTick: number;
@@ -31,9 +40,18 @@ interface AppState {
   setUnreadMessages: (n: number) => void;
   triggerHomeRefresh: () => void;
   triggerOpenStory: () => void;
+  triggerEmojiBurst: (symbol: string) => void;
   setPickerActive: (active: boolean) => void;
   setTheme: (theme: ThemePreference) => void;
   setLocale: (locale: Locale) => void;
+  setShowShimeji: (v: boolean) => void;
+  setShowEmojiEffects: (v: boolean) => void;
+  setShowNameEffects: (v: boolean) => void;
+}
+
+function boolPref(val: number | boolean | undefined, fallback = true): boolean {
+  if (val === undefined || val === null) return fallback;
+  return Number(val) !== 0 && val !== false;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -41,6 +59,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   user: null,
   theme: 'system',
   locale: 'en',
+  showShimeji: true,
+  showEmojiEffects: true,
+  showNameEffects: true,
+  emojiBurst: null,
   unreadNotifs: 0,
   unreadMessages: 0,
   homeRefreshTick: 0,
@@ -54,14 +76,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       return;
     }
 
-    // Immediately restore cached user so app opens logged-in without bouncing to login screen
     const cached = await getCachedUser<UserProfile>();
     if (cached) {
       set({
         hydrated: true,
         user: cached,
-        theme: cached.theme || 'system',
+        theme: (cached.theme as ThemePreference) || 'system',
         locale: cached.locale || 'en',
+        showShimeji: boolPref(cached.show_shimeji, true),
+        showEmojiEffects: boolPref(cached.show_emoji_effects, true),
+        showNameEffects: boolPref(cached.show_name_effects, true),
       });
     }
 
@@ -75,19 +99,20 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({
         hydrated: true,
         user: res.user,
-        theme: res.user.theme || 'system',
+        theme: (res.user.theme as ThemePreference) || 'system',
         locale: res.user.locale || 'en',
+        showShimeji: boolPref(res.user.show_shimeji, true),
+        showEmojiEffects: boolPref(res.user.show_emoji_effects, true),
+        showNameEffects: boolPref(res.user.show_name_effects, true),
         unreadNotifs: res.unread_notifs || 0,
         unreadMessages: res.unread_messages || 0,
       });
     } catch (err: any) {
-      // ONLY log out if server explicitly rejects token with HTTP 401
       if (err instanceof ApiError && err.status === 401) {
         await setStoredToken(null);
         await setCachedUser(null);
         set({ hydrated: true, user: null });
       } else {
-        // Keep user logged in across transient offline/network drops
         set({ hydrated: true });
       }
     }
@@ -107,8 +132,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     await setCachedUser(res.user);
     set({
       user: res.user,
-      theme: res.user.theme || get().theme,
+      theme: (res.user.theme as ThemePreference) || get().theme,
       locale: res.user.locale || get().locale,
+      showShimeji: boolPref(res.user.show_shimeji, true),
+      showEmojiEffects: boolPref(res.user.show_emoji_effects, true),
+      showNameEffects: boolPref(res.user.show_name_effects, true),
     });
   },
 
@@ -125,8 +153,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     await setCachedUser(res.user);
     set({
       user: res.user,
-      theme: res.user.theme || get().theme,
+      theme: (res.user.theme as ThemePreference) || get().theme,
       locale: res.user.locale || get().locale,
+      showShimeji: boolPref(res.user.show_shimeji, true),
+      showEmojiEffects: boolPref(res.user.show_emoji_effects, true),
+      showNameEffects: boolPref(res.user.show_name_effects, true),
     });
   },
 
@@ -166,6 +197,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       user: res.user,
       unreadNotifs: res.unread_notifs || 0,
       unreadMessages: res.unread_messages || 0,
+      showShimeji: boolPref(res.user.show_shimeji, get().showShimeji),
+      showEmojiEffects: boolPref(res.user.show_emoji_effects, get().showEmojiEffects),
+      showNameEffects: boolPref(res.user.show_name_effects, get().showNameEffects),
     });
   },
 
@@ -173,7 +207,14 @@ export const useAppStore = create<AppState>((set, get) => ({
   setUnreadMessages: (n) => set({ unreadMessages: n }),
   triggerHomeRefresh: () => set((s) => ({ homeRefreshTick: s.homeRefreshTick + 1 })),
   triggerOpenStory: () => set((s) => ({ openStoryTick: s.openStoryTick + 1 })),
+  triggerEmojiBurst: (symbol) => {
+    if (!get().showEmojiEffects) return;
+    set({ emojiBurst: { id: Date.now() + Math.random(), symbol } });
+  },
   setPickerActive: (pickerActive) => set({ pickerActive }),
   setTheme: (theme) => set({ theme }),
   setLocale: (locale) => set({ locale }),
+  setShowShimeji: (showShimeji) => set({ showShimeji }),
+  setShowEmojiEffects: (showEmojiEffects) => set({ showEmojiEffects }),
+  setShowNameEffects: (showNameEffects) => set({ showNameEffects }),
 }));

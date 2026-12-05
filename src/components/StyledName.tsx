@@ -1,6 +1,7 @@
-import React from 'react';
-import { Platform, Text, TextStyle, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, Platform, Text, TextStyle, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Stop, Text as SvgText } from 'react-native-svg';
+import { useAppStore } from '@/store/useAppStore';
 
 export const NAME_GRADIENTS: Array<{ key: string; label: string; colors: [string, string, ...string[]] }> = [
   { key: '', label: 'Solid / Default', colors: ['#8067EB', '#8067EB'] },
@@ -36,11 +37,22 @@ export const NAME_FONTS: Array<{ key: string; label: string }> = [
   { key: 'elegant', label: 'Elegant' },
 ];
 
+export const NAME_EFFECTS: Array<{ key: string; label: string }> = [
+  { key: 'none', label: 'Tanpa Animasi' },
+  { key: 'shimmer', label: 'Shimmer Kilau' },
+  { key: 'bounce', label: 'Lucu Bounce' },
+  { key: 'glow', label: 'Neon Pulse' },
+  { key: 'rainbow', label: 'Rainbow Wave' },
+  { key: 'float', label: 'Melayang Halus' },
+  { key: 'glitch', label: 'Cyber Glitch' },
+];
+
 interface StyledNameProps {
   name: string;
   nameColor?: string | null;
   nameGradient?: string | null;
   nameFont?: string | null;
+  nameEffect?: string | null;
   fallbackColor: string;
   fontSize?: number;
   fontWeight?: TextStyle['fontWeight'];
@@ -52,11 +64,42 @@ export function StyledName({
   nameColor,
   nameGradient,
   nameFont,
+  nameEffect,
   fallbackColor,
   fontSize = 15,
   fontWeight = '700',
   style,
 }: StyledNameProps) {
+  const showNameEffects = useAppStore((s) => s.showNameEffects);
+  const animVal = useRef(new Animated.Value(0)).current;
+
+  const activeEffect = showNameEffects && nameEffect && nameEffect !== 'none' ? nameEffect : 'none';
+
+  useEffect(() => {
+    if (activeEffect === 'none') {
+      animVal.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(animVal, {
+          toValue: 1,
+          duration: activeEffect === 'glitch' ? 140 : activeEffect === 'bounce' ? 520 : 1050,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(animVal, {
+          toValue: 0,
+          duration: activeEffect === 'glitch' ? 1800 : activeEffect === 'bounce' ? 520 : 1050,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [activeEffect, animVal]);
+
   const fontKey = nameFont || 'default';
   const displayText = fontKey === 'wide' ? name.toUpperCase() : name;
 
@@ -70,15 +113,43 @@ export function StyledName({
   const fontStyle: 'normal' | 'italic' = fontKey === 'bold_italic' || fontKey === 'elegant' ? 'italic' : 'normal';
   const letterSpacing = fontKey === 'wide' ? 1.1 : fontKey === 'elegant' ? 0.4 : 0;
 
-  const grad = nameGradient ? NAME_GRADIENTS.find((g) => g.key === nameGradient && g.key !== '') : null;
+  const effectiveGradKey = activeEffect === 'rainbow' && !nameGradient ? 'sunset' : nameGradient;
+  const grad = effectiveGradKey ? NAME_GRADIENTS.find((g) => g.key === effectiveGradKey && g.key !== '') : null;
 
+  let animStyle: any = null;
+  if (activeEffect === 'bounce') {
+    animStyle = { transform: [{ translateY: animVal.interpolate({ inputRange: [0, 1], outputRange: [0, -3.5] }) }] };
+  } else if (activeEffect === 'float') {
+    animStyle = {
+      transform: [
+        { translateY: animVal.interpolate({ inputRange: [0, 1], outputRange: [-1.5, 2] }) },
+        { rotate: animVal.interpolate({ inputRange: [0, 1], outputRange: ['-1deg', '1deg'] }) },
+      ],
+    };
+  } else if (activeEffect === 'shimmer' || activeEffect === 'glow') {
+    animStyle = {
+      opacity: animVal.interpolate({ inputRange: [0, 1], outputRange: [0.74, 1] }),
+      transform: [{ scale: animVal.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] }) }],
+    };
+  } else if (activeEffect === 'glitch') {
+    animStyle = {
+      transform: [{ translateX: animVal.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, -2, 2] }) }],
+    };
+  } else if (activeEffect === 'rainbow') {
+    animStyle = {
+      opacity: animVal.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }),
+      transform: [{ translateY: animVal.interpolate({ inputRange: [0, 1], outputRange: [0, -1.5] }) }],
+    };
+  }
+
+  let inner: React.ReactNode;
   if (grad) {
     const gradId = `ng_${grad.key}_${fontSize}_${displayText.length}`;
     const charW = fontSize * (fontKey === 'wide' ? 0.72 : fontKey === 'mono' ? 0.65 : 0.62);
     const svgW = Math.max(40, Math.min(280, Math.ceil(displayText.length * charW) + 12));
     const svgH = Math.ceil(fontSize * 1.38);
 
-    return (
+    inner = (
       <View style={{ height: svgH, justifyContent: 'center' }}>
         <Svg width={svgW} height={svgH}>
           <Defs>
@@ -107,24 +178,34 @@ export function StyledName({
         </Svg>
       </View>
     );
+  } else {
+    inner = (
+      <Text
+        numberOfLines={1}
+        style={[
+          {
+            color: nameColor && /^#[0-9a-fA-F]{6}$/.test(nameColor) ? nameColor : fallbackColor,
+            fontSize,
+            fontWeight,
+            fontFamily,
+            fontStyle,
+            letterSpacing,
+          },
+          activeEffect === 'glow' && {
+            textShadowColor: nameColor || '#8067EB',
+            textShadowOffset: { width: 0, height: 0 },
+            textShadowRadius: 8,
+          },
+          style,
+        ]}
+      >
+        {displayText}
+      </Text>
+    );
   }
 
-  return (
-    <Text
-      numberOfLines={1}
-      style={[
-        {
-          color: nameColor && /^#[0-9a-fA-F]{6}$/.test(nameColor) ? nameColor : fallbackColor,
-          fontSize,
-          fontWeight,
-          fontFamily,
-          fontStyle,
-          letterSpacing,
-        },
-        style,
-      ]}
-    >
-      {displayText}
-    </Text>
-  );
+  if (animStyle) {
+    return <Animated.View style={animStyle}>{inner}</Animated.View>;
+  }
+  return <>{inner}</>;
 }

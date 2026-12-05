@@ -1,6 +1,21 @@
 import { useColorScheme } from 'react-native';
 
-export type ThemePreference = 'system' | 'dark' | 'light' | 'cyber' | 'cartoon';
+export type ThemePreference =
+  | 'system'
+  | 'dark'
+  | 'light'
+  | 'cyber'
+  | 'cartoon'
+  | 'cartoon_dark'
+  | 'winter'
+  | 'neko'
+  | 'kuromi'
+  | 'cinnamoroll'
+  | 'pikachu'
+  | 'hatsune';
+
+export const PAID_THEMES: ThemePreference[] = ['kuromi', 'cinnamoroll', 'pikachu', 'hatsune'];
+export const SHIMEJI_THEMES: ThemePreference[] = ['kuromi', 'neko', 'cinnamoroll', 'pikachu', 'hatsune', 'winter', 'cartoon', 'cartoon_dark', 'cyber'];
 
 export const BrandColors = {
   midnight: '#11131B',
@@ -28,16 +43,25 @@ export const THEME_OPTIONS: Array<{
   desc: string;
   previewBg: string;
   previewAccent: string;
+  isPaid?: boolean;
+  hasShimeji?: boolean;
 }> = [
   { key: 'system', label: 'System', desc: 'Ikuti perangkat', previewBg: '#202432', previewAccent: '#8067EB' },
   { key: 'dark', label: 'Dark', desc: 'Midnight elegan', previewBg: '#11131B', previewAccent: '#8067EB' },
   { key: 'light', label: 'Light', desc: 'Cerah bersih', previewBg: '#F7F7FB', previewAccent: '#8067EB' },
-  { key: 'cyber', label: 'Cyber', desc: 'Neon cyberpunk', previewBg: '#070914', previewAccent: '#00E5FF' },
-  { key: 'cartoon', label: 'Cartoon', desc: 'Komik pop cerah', previewBg: '#FFF6DB', previewAccent: '#6C3BFF' },
+  { key: 'cyber', label: 'Cyber', desc: 'Neon + Shimeji', previewBg: '#070914', previewAccent: '#00E5FF', hasShimeji: true },
+  { key: 'cartoon', label: 'Cartoon', desc: 'Komik + Shimeji', previewBg: '#FFF6DB', previewAccent: '#6C3BFF', hasShimeji: true },
+  { key: 'cartoon_dark', label: 'Cartoon Dark', desc: 'Komik gelap + Shimeji', previewBg: '#12121D', previewAccent: '#FFE047', hasShimeji: true },
+  { key: 'winter', label: 'Winter', desc: 'Salju + Shimeji', previewBg: '#EAF5FF', previewAccent: '#0284C7', hasShimeji: true },
+  { key: 'neko', label: 'Mochi Neko', desc: 'Kucing + Shimeji', previewBg: '#FFF5F0', previewAccent: '#EC4899', hasShimeji: true },
+  { key: 'kuromi', label: 'Kuromi', desc: 'Goth + Shimeji Asli', previewBg: '#110A18', previewAccent: '#D946EF', isPaid: true, hasShimeji: true },
+  { key: 'cinnamoroll', label: 'Cinnamoroll', desc: 'Awan + Shimeji', previewBg: '#EBF8FF', previewAccent: '#0EA5E9', isPaid: true, hasShimeji: true },
+  { key: 'pikachu', label: 'Pikachu Volt', desc: 'Petir + Shimeji', previewBg: '#171409', previewAccent: '#EAB308', isPaid: true, hasShimeji: true },
+  { key: 'hatsune', label: 'Miku Teal', desc: 'Idol + Shimeji', previewBg: '#071418', previewAccent: '#0D9488', isPaid: true, hasShimeji: true },
 ];
 
 export interface ThemePalette {
-  themeKey: 'dark' | 'light' | 'cyber' | 'cartoon';
+  themeKey: Exclude<ThemePreference, 'system'>;
   mode: 'dark' | 'light';
   bg: string;
   surface: string;
@@ -92,6 +116,146 @@ export function resolvePalette(pref: ThemePreference, systemScheme: 'dark' | 'li
       danger: '#E11D48',
       dangerSoft: 'rgba(225, 29, 72, 0.15)',
       success: '#16A34A',
+    };
+  }
+
+  if (pref === 'cartoon_dark') {
+    return {
+      themeKey: 'cartoon_dark',
+      mode: 'dark',
+      bg: '#12121D',
+      surface: '#1D1E2E',
+      elevated: '#2A2C42',
+      text: '#FFF8E7',
+      muted: '#B6B8D6',
+      border: '#05050A',
+      violet: '#7C4DFF',
+      violetSoft: 'rgba(124, 77, 255, 0.22)',
+      mint: '#FFE047',
+      mintSoft: 'rgba(255, 224, 71, 0.18)',
+      danger: '#FF3B5C',
+      dangerSoft: 'rgba(255, 59, 92, 0.18)',
+      success: '#22C55E',
+    };
+  }
+
+  if (pref === 'winter') {
+    return {
+      themeKey: 'winter',
+      mode: 'light',
+      bg: '#EAF5FF',
+      surface: '#FFFFFF',
+      elevated: '#DCEEFF',
+      text: '#0F233C',
+      muted: '#4D6B8E',
+      border: 'rgba(14, 165, 233, 0.25)',
+      violet: '#0284C7',
+      violetSoft: 'rgba(14, 165, 233, 0.16)',
+      mint: '#0EA5E9',
+      mintSoft: 'rgba(56, 189, 248, 0.16)',
+      danger: '#E11D48',
+      dangerSoft: 'rgba(225, 29, 72, 0.14)',
+      success: '#16A34A',
+    };
+  }
+
+  if (pref === 'neko') {
+    return {
+      themeKey: 'neko',
+      mode: 'light',
+      bg: '#FFF5F0',
+      surface: '#FFFFFF',
+      elevated: '#FFE8DC',
+      text: '#2A1B1E',
+      muted: '#7C5C62',
+      border: 'rgba(236, 72, 153, 0.24)',
+      violet: '#DB2777',
+      violetSoft: 'rgba(236, 72, 153, 0.14)',
+      mint: '#EA580C',
+      mintSoft: 'rgba(251, 146, 60, 0.16)',
+      danger: '#E11D48',
+      dangerSoft: 'rgba(225, 29, 72, 0.14)',
+      success: '#16A34A',
+    };
+  }
+
+  if (pref === 'kuromi') {
+    return {
+      themeKey: 'kuromi',
+      mode: 'dark',
+      bg: '#110A18',
+      surface: '#1B1126',
+      elevated: '#281938',
+      text: '#FCEBFF',
+      muted: '#C2A4D6',
+      border: 'rgba(244, 114, 182, 0.3)',
+      violet: '#C026D3',
+      violetSoft: 'rgba(217, 70, 239, 0.2)',
+      mint: '#FF66B2',
+      mintSoft: 'rgba(255, 102, 178, 0.18)',
+      danger: '#FF3B5C',
+      dangerSoft: 'rgba(255, 59, 92, 0.18)',
+      success: '#34D399',
+    };
+  }
+
+  if (pref === 'cinnamoroll') {
+    return {
+      themeKey: 'cinnamoroll',
+      mode: 'light',
+      bg: '#EBF8FF',
+      surface: '#FFFFFF',
+      elevated: '#D9F2FF',
+      text: '#16304A',
+      muted: '#587BA0',
+      border: 'rgba(56, 189, 248, 0.3)',
+      violet: '#0284C7',
+      violetSoft: 'rgba(14, 165, 233, 0.15)',
+      mint: '#EC4899',
+      mintSoft: 'rgba(244, 114, 182, 0.16)',
+      danger: '#E11D48',
+      dangerSoft: 'rgba(225, 29, 72, 0.14)',
+      success: '#16A34A',
+    };
+  }
+
+  if (pref === 'pikachu') {
+    return {
+      themeKey: 'pikachu',
+      mode: 'dark',
+      bg: '#171409',
+      surface: '#231E0D',
+      elevated: '#312A12',
+      text: '#FFFCEB',
+      muted: '#D4C88E',
+      border: 'rgba(250, 204, 21, 0.3)',
+      violet: '#D97706',
+      violetSoft: 'rgba(250, 204, 21, 0.18)',
+      mint: '#FACC15',
+      mintSoft: 'rgba(250, 204, 21, 0.16)',
+      danger: '#EF4444',
+      dangerSoft: 'rgba(239, 68, 68, 0.18)',
+      success: '#22C55E',
+    };
+  }
+
+  if (pref === 'hatsune') {
+    return {
+      themeKey: 'hatsune',
+      mode: 'dark',
+      bg: '#071418',
+      surface: '#0D2127',
+      elevated: '#14313A',
+      text: '#E6FFFC',
+      muted: '#7FC3BF',
+      border: 'rgba(0, 210, 198, 0.3)',
+      violet: '#0D9488',
+      violetSoft: 'rgba(0, 210, 198, 0.18)',
+      mint: '#FF3B8D',
+      mintSoft: 'rgba(255, 59, 141, 0.18)',
+      danger: '#FF3B5C',
+      dangerSoft: 'rgba(255, 59, 92, 0.18)',
+      success: '#00F5A0',
     };
   }
 

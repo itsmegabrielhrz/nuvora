@@ -64,7 +64,7 @@ function buildImageMeta(asset: ImagePicker.ImagePickerAsset): PickedMedia {
 }
 
 export default function ReelsScreen() {
-  const { user, theme, setPickerActive } = useAppStore();
+  const { user, theme, setPickerActive, triggerEmojiBurst } = useAppStore();
   const userId = user?.id ?? null;
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
@@ -229,6 +229,7 @@ export default function ReelsScreen() {
     try {
       const res = await apiRequest<{ like: { liked: boolean; count: number } }>(`/reels/${id}/like`, { method: 'POST' });
       setReels((prev) => prev.map((r) => (r.id === id ? { ...r, is_liked: res.like.liked ? 1 : 0, likes_count: res.like.count } : r)));
+      if (res.like.liked) triggerEmojiBurst('💖');
     } catch {}
   };
 
@@ -503,6 +504,7 @@ export default function ReelsScreen() {
                               nameColor={item.name_color}
                               nameGradient={item.name_gradient}
                               nameFont={item.name_font}
+                              nameEffect={item.name_effect}
                               fallbackColor="#FFFFFF"
                               fontSize={15}
                               fontWeight="800"
@@ -554,7 +556,7 @@ export default function ReelsScreen() {
               <View style={[styles.sheetHandle, { backgroundColor: palette.border }]} />
               <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16, marginBottom: 10 }}>Opsi Video Reel</Text>
 
-              {menuReel && user && menuReel.author_id === user.id && (
+              {menuReel && user && String(menuReel.author_id) === String(user.id) && (
                 <>
                   <Pressable
                     onPress={() => {
@@ -595,15 +597,17 @@ export default function ReelsScreen() {
                       <Text style={{ color: palette.muted, fontSize: 12 }}>Sembunyikan dari beranda tanpa menghapus permanen</Text>
                     </View>
                   </Pressable>
-
-                  <Pressable onPress={() => deleteReel(menuReel.id)} style={styles.optRow}>
-                    <Trash2 size={20} color={palette.danger} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.optTitle, { color: palette.danger }]}>Hapus Reel</Text>
-                      <Text style={{ color: palette.muted, fontSize: 12 }}>Hapus video reel secara permanen</Text>
-                    </View>
-                  </Pressable>
                 </>
+              )}
+
+              {menuReel && user && (String(menuReel.author_id) === String(user.id) || Boolean(user.admin_role)) && (
+                <Pressable onPress={() => deleteReel(menuReel.id)} style={styles.optRow}>
+                  <Trash2 size={20} color={palette.danger} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.optTitle, { color: palette.danger }]}>Hapus Reel</Text>
+                    <Text style={{ color: palette.muted, fontSize: 12 }}>Hapus video reel secara permanen</Text>
+                  </View>
+                </Pressable>
               )}
 
               <Pressable

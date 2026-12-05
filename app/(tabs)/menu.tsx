@@ -24,7 +24,7 @@ import { Avatar } from '@/components/Avatar';
 import { StyledName } from '@/components/StyledName';
 import { SwipeTabView } from '@/components/SwipeTabView';
 import { useAppStore } from '@/store/useAppStore';
-import { Radius, THEME_OPTIONS, ThemePreference, useNuvoraTheme } from '@/theme/tokens';
+import { PAID_THEMES, Radius, THEME_OPTIONS, ThemePreference, useNuvoraTheme } from '@/theme/tokens';
 
 export default function MenuHubScreen() {
   const { user, theme, setTheme, unreadNotifs, unreadMessages, logout } = useAppStore();
@@ -33,7 +33,13 @@ export default function MenuHubScreen() {
 
   if (!user) return null;
 
+  const isPrem = Boolean(user.admin_role || user.subscription_tier === 'plus' || user.subscription_tier === 'creator');
+
   const pickTheme = (next: ThemePreference) => {
+    if (PAID_THEMES.includes(next) && !isPrem) {
+      router.push('/subscription');
+      return;
+    }
     setTheme(next);
     apiRequest('/settings', { method: 'POST', body: { theme: next } }).catch(() => {});
   };
@@ -71,6 +77,7 @@ export default function MenuHubScreen() {
                 nameColor={user.name_color}
                 nameGradient={user.name_gradient}
                 nameFont={user.name_font}
+                nameEffect={user.name_effect}
                 fallbackColor={palette.text}
                 fontSize={16}
                 fontWeight="800"
@@ -105,7 +112,9 @@ export default function MenuHubScreen() {
                   }}
                 >
                   <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: opt.previewBg, borderWidth: 2.5, borderColor: opt.previewAccent }} />
-                  <Text style={{ color: active ? palette.violet : palette.text, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>
+                  <Text style={{ color: active ? palette.violet : palette.text, fontWeight: '800', fontSize: 12 }}>
+                    {opt.label}{opt.isPaid && !isPrem ? ' ★' : ''}
+                  </Text>
                 </Pressable>
               );
             })}

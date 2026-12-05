@@ -395,6 +395,7 @@ export default function ChatDetailScreen() {
                     nameColor={item.name_color}
                     nameGradient={item.name_gradient}
                     nameFont={item.name_font}
+                    nameEffect={(item as any).name_effect}
                     fallbackColor={mine ? 'rgba(255,255,255,0.85)' : palette.muted}
                     fontSize={11}
                     fontWeight="700"

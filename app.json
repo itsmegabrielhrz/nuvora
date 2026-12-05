@@ -3,7 +3,7 @@
     "name": "NUVORA",
     "slug": "nuvora",
     "owner": "gabrielhrz",
-    "version": "1.9.0",
+    "version": "2.0.0",
     "jsEngine": "hermes",
     "orientation": "portrait",
     "scheme": "nuvora",
@@ -28,7 +28,7 @@
     },
     "android": {
       "package": "dev.mierunai.nuvora",
-      "versionCode": 10900,
+      "versionCode": 20000,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#11131B"
@@ -37,7 +37,11 @@
         "CAMERA",
         "RECORD_AUDIO",
         "READ_MEDIA_IMAGES",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "VIBRATE",
+        "WAKE_LOCK",
+        "RECEIVE_BOOT_COMPLETED",
+        "REQUEST_INSTALL_PACKAGES"
       ],
       "intentFilters": [
         {
@@ -96,6 +100,7 @@
       "tsconfigPaths": true
     },
     "extra": {
+      "versionName": "KuroFrost",
       "apiUrl": "https://mierunai.dev/api/v1",
       "updateUrl": "https://dash.mierunai.dev/api/nuvora.php"
     }

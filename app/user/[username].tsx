@@ -153,6 +153,7 @@ export default function UserProfileScreen() {
               nameColor={p.name_color}
               nameGradient={p.name_gradient}
               nameFont={p.name_font}
+              nameEffect={p.name_effect}
               fallbackColor={palette.text}
               fontSize={22}
               fontWeight="800"

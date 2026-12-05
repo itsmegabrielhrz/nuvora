@@ -1,38 +1,91 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Constants from 'expo-constants';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Crown, Download, Lock } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
-import { checkAppUpdate } from '@/services/appUpdater';
+import { checkAppUpdate, getAppVersionLabel } from '@/services/appUpdater';
 import { useAppStore } from '@/store/useAppStore';
-import { Radius, THEME_OPTIONS, ThemePreference, useNuvoraTheme } from '@/theme/tokens';
+import { PAID_THEMES, Radius, THEME_OPTIONS, ThemePreference, useNuvoraTheme } from '@/theme/tokens';
 
 export default function SettingsScreen() {
-  const { user, theme, locale, setTheme, setLocale, logout } = useAppStore();
+  const {
+    user,
+    theme,
+    locale,
+    showShimeji,
+    showEmojiEffects,
+    showNameEffects,
+    setTheme,
+    setLocale,
+    setShowShimeji,
+    setShowEmojiEffects,
+    setShowNameEffects,
+    logout,
+  } = useAppStore();
   const palette = useNuvoraTheme(theme);
-  const [vis, setVis] = useState<'public' | 'friends' | 'private'>(user?.profile_visibility || 'public');
+  const router = useRouter();
 
-  const savePrefs = async (nextTheme: ThemePreference = theme, nextLocale = locale, nextVis = vis) => {
+  const [vis, setVis] = useState<'public' | 'friends' | 'private'>(user?.profile_visibility || 'public');
+  const [dlPct, setDlPct] = useState<number>(0);
+  const [checkingUpd, setCheckingUpd] = useState(false);
+
+  const isPrem = Boolean(
+    user?.admin_role ||
+    user?.subscription_tier === 'plus' ||
+    user?.subscription_tier === 'creator'
+  );
+
+  const savePrefs = async (patch: Record<string, any>) => {
     try {
-      await apiRequest('/settings', { method: 'POST', body: { theme: nextTheme, locale: nextLocale, profile_visibility: nextVis } });
+      await apiRequest('/settings', { method: 'POST', body: patch });
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }
   };
 
+  const handleSelectTheme = (next: ThemePreference) => {
+    if (PAID_THEMES.includes(next) && !isPrem) {
+      Alert.alert(
+        'Tema Eksklusif Plus / Creator Pro',
+        'Tema Shimeji ini khusus anggota NUVORA Plus & Creator Pro. Buka halaman langganan?',
+        [
+          { text: 'Batal', style: 'cancel' },
+          { text: 'Lihat Paket', onPress: () => router.push('/subscription') },
+        ]
+      );
+      return;
+    }
+    setTheme(next);
+    savePrefs({ theme: next });
+  };
+
+  const handleCheckUpdate = async () => {
+    if (checkingUpd) return;
+    setCheckingUpd(true);
+    setDlPct(0);
+    try {
+      await checkAppUpdate(true, (pct) => setDlPct(pct));
+    } finally {
+      setCheckingUpd(false);
+    }
+  };
+
+  const freeThemes = THEME_OPTIONS.filter((t) => !t.isPaid);
+  const paidThemes = THEME_OPTIONS.filter((t) => t.isPaid);
+  const cardBorderW = palette.themeKey === 'cartoon' || palette.themeKey === 'cartoon_dark' ? 2 : 1;
+
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 36 }}>
-      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: palette.themeKey === 'cartoon' ? 2 : 1 }]}>
-        <Text style={[styles.title, { color: palette.text }]}>Tema Tampilan</Text>
+    <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 46 }}>
+      {/* Free & Paid Themes */}
+      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: cardBorderW }]}>
+        <Text style={[styles.title, { color: palette.text }]}>Tema Gratis (Free)</Text>
         <View style={styles.themeGrid}>
-          {THEME_OPTIONS.map((opt) => {
+          {freeThemes.map((opt) => {
             const active = theme === opt.key;
             return (
               <Pressable
                 key={opt.key}
-                onPress={() => {
-                  setTheme(opt.key);
-                  savePrefs(opt.key, locale, vis);
-                }}
+                onPress={() => handleSelectTheme(opt.key)}
                 style={[
                   styles.themeCard,
                   {
@@ -44,20 +97,107 @@ export default function SettingsScreen() {
               >
                 <View style={[styles.swatchDot, { backgroundColor: opt.previewBg, borderColor: opt.previewAccent }]} />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: active ? palette.violet : palette.text, fontWeight: '800', fontSize: 13 }}>{opt.label}</Text>
-                  <Text style={{ color: palette.muted, fontSize: 11 }} numberOfLines={1}>{opt.desc}</Text>
+                  <Text style={{ color: active ? palette.violet : palette.text, fontWeight: '800', fontSize: 12 }} numberOfLines={1}>{opt.label}</Text>
+                  <Text style={{ color: palette.muted, fontSize: 10 }} numberOfLines={1}>{opt.desc}</Text>
                 </View>
               </Pressable>
             );
           })}
         </View>
 
-        <Text style={[styles.title, { color: palette.text, marginTop: 18 }]}>Bahasa</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 18, marginBottom: 10 }}>
+          <Crown size={16} color="#F59E0B" />
+          <Text style={[styles.title, { color: palette.text, marginBottom: 0 }]}>Tema Shimeji Premium (Paid Only)</Text>
+        </View>
+        <View style={styles.themeGrid}>
+          {paidThemes.map((opt) => {
+            const active = theme === opt.key;
+            return (
+              <Pressable
+                key={opt.key}
+                onPress={() => handleSelectTheme(opt.key)}
+                style={[
+                  styles.themeCard,
+                  {
+                    backgroundColor: active ? palette.violetSoft : palette.elevated,
+                    borderColor: active ? palette.violet : palette.border,
+                    borderWidth: active ? 2 : 1,
+                    opacity: isPrem ? 1 : 0.78,
+                  },
+                ]}
+              >
+                <View style={[styles.swatchDot, { backgroundColor: opt.previewBg, borderColor: opt.previewAccent }]} />
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text style={{ color: active ? palette.violet : palette.text, fontWeight: '800', fontSize: 12 }} numberOfLines={1}>{opt.label}</Text>
+                    {!isPrem && <Lock size={11} color="#F59E0B" />}
+                  </View>
+                  <Text style={{ color: palette.muted, fontSize: 10 }} numberOfLines={1}>{opt.desc}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* Effect & Shimeji Toggles (On / Off) */}
+      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: cardBorderW }]}>
+        <Text style={[styles.title, { color: palette.text }]}>Kontrol Efek &amp; Shimeji (On / Off)</Text>
+
+        <View style={styles.toggleRow}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>Shimeji Interaktif</Text>
+            <Text style={{ color: palette.muted, fontSize: 12 }}>Karakter bergerak, bisa disentuh &amp; dipindahkan di layar</Text>
+          </View>
+          <Switch
+            value={showShimeji}
+            onValueChange={(v) => {
+              setShowShimeji(v);
+              savePrefs({ show_shimeji: v ? 1 : 0 });
+            }}
+            trackColor={{ true: palette.violet }}
+          />
+        </View>
+
+        <View style={[styles.toggleRow, { borderTopWidth: 1, borderTopColor: palette.border }]}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>Efek Emoji &amp; Partikel</Text>
+            <Text style={{ color: palette.muted, fontSize: 12 }}>Ledakan emoji melayang saat bereaksi di postingan &amp; reels</Text>
+          </View>
+          <Switch
+            value={showEmojiEffects}
+            onValueChange={(v) => {
+              setShowEmojiEffects(v);
+              savePrefs({ show_emoji_effects: v ? 1 : 0 });
+            }}
+            trackColor={{ true: palette.violet }}
+          />
+        </View>
+
+        <View style={[styles.toggleRow, { borderTopWidth: 1, borderTopColor: palette.border }]}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>Efek Animasi Display Name</Text>
+            <Text style={{ color: palette.muted, fontSize: 12 }}>Animasi shimmer, bounce, glow, rainbow &amp; glitch pada nama</Text>
+          </View>
+          <Switch
+            value={showNameEffects}
+            onValueChange={(v) => {
+              setShowNameEffects(v);
+              savePrefs({ show_name_effects: v ? 1 : 0 });
+            }}
+            trackColor={{ true: palette.violet }}
+          />
+        </View>
+      </View>
+
+      {/* Language & Privacy */}
+      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: cardBorderW }]}>
+        <Text style={[styles.title, { color: palette.text }]}>Bahasa</Text>
         <View style={styles.row}>
           {(['en', 'id'] as const).map((lc) => (
             <Pressable
               key={lc}
-              onPress={() => { setLocale(lc); savePrefs(theme, lc, vis); }}
+              onPress={() => { setLocale(lc); savePrefs({ locale: lc }); }}
               style={[styles.chip, { backgroundColor: locale === lc ? palette.violetSoft : palette.elevated, borderColor: locale === lc ? palette.violet : palette.border }]}
             >
               <Text style={{ color: locale === lc ? palette.violet : palette.text, fontWeight: '700' }}>{lc === 'en' ? 'English' : 'Bahasa Indonesia'}</Text>
@@ -65,12 +205,12 @@ export default function SettingsScreen() {
           ))}
         </View>
 
-        <Text style={[styles.title, { color: palette.text, marginTop: 18 }]}>Visibilitas Profil</Text>
+        <Text style={[styles.title, { color: palette.text, marginTop: 16 }]}>Visibilitas Profil</Text>
         <View style={styles.row}>
           {(['public', 'friends', 'private'] as const).map((v) => (
             <Pressable
               key={v}
-              onPress={() => { setVis(v); savePrefs(theme, locale, v); }}
+              onPress={() => { setVis(v); savePrefs({ profile_visibility: v }); }}
               style={[styles.chip, { backgroundColor: vis === v ? palette.violetSoft : palette.elevated, borderColor: vis === v ? palette.violet : palette.border }]}
             >
               <Text style={{ color: vis === v ? palette.violet : palette.text, fontWeight: '700' }}>{v.toUpperCase()}</Text>
@@ -79,10 +219,30 @@ export default function SettingsScreen() {
         </View>
       </View>
 
-      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: palette.themeKey === 'cartoon' ? 2 : 1 }]}>
-        <Text style={[styles.title, { color: palette.text }]}>NUVORA App v{Constants.expoConfig?.version || '1.9.0'}</Text>
-        <Pressable onPress={() => checkAppUpdate(true)} style={[styles.btn, { backgroundColor: palette.violet, marginTop: 10 }]}>
-          <Text style={{ color: '#FFF', fontWeight: '700' }}>Periksa Pembaruan Aplikasi</Text>
+      {/* App Version & Direct In-App Update Installer */}
+      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: cardBorderW }]}>
+        <Text style={[styles.title, { color: palette.text }]}>NUVORA Edisi {getAppVersionLabel()}</Text>
+        {dlPct > 0 && dlPct < 100 && (
+          <View style={{ marginBottom: 10 }}>
+            <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 5 }}>Mengunduh pembaruan APK... {dlPct}%</Text>
+            <View style={{ height: 8, borderRadius: 99, backgroundColor: palette.elevated, overflow: 'hidden' }}>
+              <View style={{ height: 8, width: `${dlPct}%`, backgroundColor: palette.mint }} />
+            </View>
+          </View>
+        )}
+        <Pressable
+          onPress={handleCheckUpdate}
+          disabled={checkingUpd}
+          style={[styles.btn, { backgroundColor: palette.violet, flexDirection: 'row', justifyContent: 'center', gap: 8, opacity: checkingUpd ? 0.7 : 1 }]}
+        >
+          <Download size={16} color="#FFF" />
+          <Text style={{ color: '#FFF', fontWeight: '700' }}>
+            {dlPct > 0 && dlPct < 100
+              ? `Mengunduh ${dlPct}%...`
+              : checkingUpd
+                ? 'Memeriksa API Update...'
+                : 'Periksa & Install Update Langsung'}
+          </Text>
         </Pressable>
         <Pressable onPress={logout} style={[styles.btn, { backgroundColor: palette.dangerSoft, marginTop: 10 }]}>
           <Text style={{ color: palette.danger, fontWeight: '700' }}>Keluar (Sign Out)</Text>
@@ -100,11 +260,12 @@ const styles = StyleSheet.create({
     width: '48.2%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    padding: 10,
+    gap: 8,
+    padding: 9,
     borderRadius: Radius.md,
   },
-  swatchDot: { width: 26, height: 26, borderRadius: 13, borderWidth: 3 },
+  swatchDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 3 },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: Radius.pill, borderWidth: 1 },
   btn: { paddingVertical: 12, borderRadius: Radius.pill, alignItems: 'center' },

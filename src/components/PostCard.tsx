@@ -41,7 +41,7 @@ interface PostCardProps {
 }
 
 export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen, onOpenProfile, onEdited, onRemoved }: PostCardProps) {
-  const { user } = useAppStore();
+  const { user, triggerEmojiBurst } = useAppStore();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [localPoll, setLocalPoll] = useState<PostPoll | null>(post.poll || null);
   const [localContent, setLocalContent] = useState(post.content);
@@ -205,6 +205,7 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
                 nameColor={post.name_color}
                 nameGradient={post.name_gradient}
                 nameFont={post.name_font}
+                nameEffect={post.name_effect}
                 fallbackColor={palette.text}
                 fontSize={15}
                 fontWeight="700"
@@ -295,6 +296,15 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
               key={key}
               onPress={() => {
                 setPickerOpen(false);
+                const emojiMap: Record<string, string> = {
+                  like: '👍',
+                  love: '💖',
+                  haha: '😂',
+                  wow: '😮',
+                  sad: '😢',
+                  angry: '🔥',
+                };
+                triggerEmojiBurst(emojiMap[key] || '✨');
                 onReact(post.id, key);
               }}
               style={[styles.pillCircle, post.user_reaction === key && styles.pillCircleActive]}

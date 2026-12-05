@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Modal,
   Pressable,
@@ -8,11 +9,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { BadgeCheck, Camera, Film, Pencil, Plus, Sparkles, X } from 'lucide-react-native';
-import { apiRequest, resolveMediaUrl } from '@/api/client';
+import * as ImagePicker from 'expo-image-picker';
+import { BadgeCheck, Camera, Film, Image as ImageIcon, Pencil, Plus, Send, Sparkles, X } from 'lucide-react-native';
+import { apiRequest, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
 import { StyledName } from '@/components/StyledName';
@@ -21,7 +24,7 @@ import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { PostItem } from '@/types/models';
 
 export default function ProfileScreen() {
-  const { user, theme, triggerOpenStory } = useAppStore();
+  const { user, theme, triggerOpenStory, setPickerActive } = useAppStore();
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
@@ -33,6 +36,14 @@ export default function ProfileScreen() {
   const [moodText, setMoodText] = useState<string>('Sedang memikirkan...');
   const [loading, setLoading] = useState(true);
   const [viewerImg, setViewerImg] = useState<string | null>(null);
+
+  // Profile Post Composer Modal
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [postText, setPostText] = useState('');
+  const [postVis, setPostVis] = useState<'public' | 'friends' | 'private'>('public');
+  const [postMedia, setPostMedia] = useState<{ uri: string; name: string; type: string; kind: 'image' | 'video' } | null>(null);
+  const [posting, setPosting] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
 
   const username = user?.username ?? null;
   const loadProfile = useCallback(async () => {
@@ -69,6 +80,69 @@ export default function ProfileScreen() {
   const openAddStory = () => {
     triggerOpenStory();
     router.push('/(tabs)');
+  };
+
+  const pickPostMedia = async () => {
+    setPickerActive(true);
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images', 'videos'],
+        allowsEditing: false,
+        quality: 0.9,
+      });
+      if (!res.canceled && res.assets[0]) {
+        const a = res.assets[0];
+        const isVid = a.type === 'video';
+        const rawName = (a.fileName || a.uri.split('/').pop() || '').toLowerCase();
+        const mime = (a.mimeType || '').toLowerCase();
+        const isGif = !isVid && (mime === 'image/gif' || rawName.endsWith('.gif'));
+        setPostMedia({
+          uri: a.uri,
+          name: a.fileName || (isVid ? 'post.mp4' : isGif ? 'post.gif' : 'post.jpg'),
+          type: a.mimeType || (isVid ? 'video/mp4' : isGif ? 'image/gif' : 'image/jpeg'),
+          kind: isVid ? 'video' : 'image',
+        });
+      }
+    } finally {
+      setTimeout(() => setPickerActive(false), 600);
+    }
+  };
+
+  const submitProfilePost = async () => {
+    if (!postText.trim() && !postMedia) {
+      Alert.alert('Status Kosong', 'Tulis status atau pilih foto/video terlebih dahulu.');
+      return;
+    }
+    setPosting(true);
+    setUploadPct(0);
+    try {
+      if (postMedia) {
+        const fd = new FormData();
+        fd.append('content', postText.trim());
+        fd.append('visibility', postVis);
+        fd.append('media', {
+          uri: postMedia.uri,
+          name: postMedia.name,
+          type: postMedia.type,
+        } as any);
+        await uploadWithProgress('/posts', fd, (pct) => setUploadPct(pct));
+      } else {
+        await apiRequest('/posts', {
+          method: 'POST',
+          body: { content: postText.trim(), visibility: postVis },
+        });
+      }
+      setPostText('');
+      setPostMedia(null);
+      setPostVis('public');
+      setComposerOpen(false);
+      await loadProfile();
+    } catch (err: any) {
+      Alert.alert('Gagal Posting', err?.message || 'Tidak dapat membuat status.');
+    } finally {
+      setPosting(false);
+      setUploadPct(0);
+    }
   };
 
   return (
@@ -167,6 +241,7 @@ export default function ProfileScreen() {
               nameColor={user.name_color}
               nameGradient={user.name_gradient}
               nameFont={user.name_font}
+              nameEffect={user.name_effect}
               fallbackColor={palette.text}
               fontSize={23}
               fontWeight="800"
@@ -213,6 +288,29 @@ export default function ProfileScreen() {
           >
             <Pencil size={15} color={palette.text} />
             <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>Edit profil</Text>
+          </Pressable>
+        </View>
+
+        {/* Direct Profile Status Composer Strip */}
+        <View style={[styles.profileComposer, { backgroundColor: palette.elevated, borderColor: palette.border }]}>
+          <Avatar uri={user.avatar_url} name={user.display_name} size={36} />
+          <Pressable
+            onPress={() => setComposerOpen(true)}
+            style={[styles.composerPill, { backgroundColor: palette.surface, borderColor: palette.border }]}
+          >
+            <Text style={{ color: palette.muted, fontSize: 13 }} numberOfLines={1}>
+              Buat status langsung dari profil Anda...
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setComposerOpen(true);
+              setTimeout(pickPostMedia, 200);
+            }}
+            style={[styles.composerPhotoBtn, { backgroundColor: palette.violetSoft }]}
+            accessibilityLabel="Pilih Foto atau Video"
+          >
+            <ImageIcon size={18} color={palette.violet} />
           </Pressable>
         </View>
 
@@ -362,6 +460,103 @@ export default function ProfileScreen() {
         )}
       </View>
 
+      {/* Direct Profile Status Composer Modal */}
+      <Modal visible={composerOpen} animationType="slide" transparent onRequestClose={() => !posting && setComposerOpen(false)}>
+        <View style={styles.composerBackdrop}>
+          <View style={[styles.composerSheet, { backgroundColor: palette.surface }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Buat Status di Profil</Text>
+              <Pressable onPress={() => !posting && setComposerOpen(false)}>
+                <X size={22} color={palette.muted} />
+              </Pressable>
+            </View>
+            <TextInput
+              value={postText}
+              onChangeText={setPostText}
+              multiline
+              blurOnSubmit={false}
+              placeholder={`Apa yang sedang Anda pikirkan, ${user.display_name}?`}
+              placeholderTextColor={palette.muted}
+              style={[styles.composerInput, { backgroundColor: palette.elevated, color: palette.text }]}
+            />
+            {postMedia && (
+              <View style={[styles.mediaPreviewBox, { backgroundColor: palette.elevated, borderColor: palette.border }]}>
+                {postMedia.kind === 'image' ? (
+                  <Image source={{ uri: postMedia.uri }} style={{ width: 54, height: 54, borderRadius: 10 }} resizeMode="cover" />
+                ) : (
+                  <View style={{ width: 54, height: 54, borderRadius: 10, backgroundColor: '#0A0C14', alignItems: 'center', justifyContent: 'center' }}>
+                    <Film size={22} color={palette.violet} />
+                  </View>
+                )}
+                <Text style={{ color: palette.text, fontSize: 12, fontWeight: '700', flex: 1 }} numberOfLines={1}>
+                  {postMedia.name}
+                </Text>
+                <Pressable onPress={() => setPostMedia(null)} style={{ padding: 6 }}>
+                  <X size={18} color={palette.muted} />
+                </Pressable>
+              </View>
+            )}
+            {posting && postMedia && (
+              <View style={{ marginTop: 10 }}>
+                <Text style={{ color: palette.mint, fontSize: 12, fontWeight: '700', marginBottom: 4 }}>
+                  Mengunggah media... {uploadPct}%
+                </Text>
+                <View style={{ height: 6, borderRadius: 99, backgroundColor: palette.elevated, overflow: 'hidden' }}>
+                  <View style={{ height: 6, width: `${uploadPct}%`, backgroundColor: palette.mint }} />
+                </View>
+              </View>
+            )}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                {([
+                  ['public', 'Publik'],
+                  ['friends', 'Teman'],
+                  ['private', 'Privat'],
+                ] as const).map(([v, lbl]) => (
+                  <Pressable
+                    key={v}
+                    onPress={() => setPostVis(v)}
+                    style={[
+                      styles.visChip,
+                      {
+                        backgroundColor: postVis === v ? palette.violetSoft : palette.elevated,
+                        borderColor: postVis === v ? palette.violet : palette.border,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: postVis === v ? palette.violet : palette.muted, fontSize: 11, fontWeight: '700' }}>
+                      {lbl}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Pressable
+                onPress={pickPostMedia}
+                disabled={posting}
+                style={[styles.visChip, { backgroundColor: palette.elevated, borderColor: palette.border, flexDirection: 'row', alignItems: 'center', gap: 5 }]}
+              >
+                <ImageIcon size={14} color={palette.mint} />
+                <Text style={{ color: palette.text, fontSize: 11, fontWeight: '700' }}>Media</Text>
+              </Pressable>
+            </View>
+            <Pressable
+              onPress={submitProfilePost}
+              disabled={posting || (!postText.trim() && !postMedia)}
+              style={[styles.postSubmitBtn, { backgroundColor: accent, opacity: posting || (!postText.trim() && !postMedia) ? 0.55 : 1 }]}
+            >
+              {posting ? (
+                <ActivityIndicator size="small" color="#FFF" />
+              ) : (
+                <>
+                  <Send size={16} color="#FFF" />
+                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Terbitkan Status</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={Boolean(viewerImg)} animationType="fade" transparent>
         <View style={styles.lightbox}>
           <Pressable onPress={() => setViewerImg(null)} style={styles.lightboxClose}>
@@ -402,4 +597,13 @@ const styles = StyleSheet.create({
   reelThumb: { height: 130, borderRadius: 10, backgroundColor: '#0A0C14', alignItems: 'center', justifyContent: 'center' },
   lightbox: { flex: 1, backgroundColor: 'rgba(4,6,12,0.95)', alignItems: 'center', justifyContent: 'center' },
   lightboxClose: { position: 'absolute', top: 48, right: 20, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
+  profileComposer: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, padding: 10, borderRadius: 14, borderWidth: 1 },
+  composerPill: { flex: 1, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 99, borderWidth: 1 },
+  composerPhotoBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  composerBackdrop: { flex: 1, backgroundColor: 'rgba(10,12,20,0.75)', justifyContent: 'flex-end' },
+  composerSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, paddingBottom: 28 },
+  composerInput: { borderRadius: 14, padding: 12, minHeight: 110, fontSize: 15, textAlignVertical: 'top' },
+  mediaPreviewBox: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, padding: 8, borderRadius: 12, borderWidth: 1 },
+  visChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 99, borderWidth: 1 },
+  postSubmitBtn: { marginTop: 14, borderRadius: 99, paddingVertical: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
 });
