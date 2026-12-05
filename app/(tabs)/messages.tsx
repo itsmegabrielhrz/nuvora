@@ -1,7 +1,19 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useRouter } from 'expo-router';
-import { Trash2 } from 'lucide-react-native';
+import { Plus, Search, Trash2, Users, X } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { StyledName } from '@/components/StyledName';
@@ -9,27 +21,69 @@ import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { ConversationItem } from '@/types/models';
 
+type InboxFilter = 'all' | 'unread' | 'friends' | 'groups' | 'requests' | 'archived';
+
 export default function MessagesScreen() {
   const { theme, refreshMe } = useAppStore();
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
   const [items, setItems] = useState<ConversationItem[]>([]);
+  const [filter, setFilter] = useState<InboxFilter>('all');
+  const [searchQ, setSearchQ] = useState('');
+  const [reqCount, setReqCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
+  // Create Group Modal
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [groupTitle, setGroupTitle] = useState('');
+  const [groupDesc, setGroupDesc] = useState('');
+  const [creatingGroup, setCreatingGroup] = useState(false);
+
+  const load = useCallback(async (f: InboxFilter = filter, q: string = searchQ) => {
     setLoading(true);
     try {
-      const res = await apiRequest<{ conversations: ConversationItem[] }>('/messages');
+      const res = await apiRequest<{ conversations: ConversationItem[]; requests_count?: number }>(
+        `/messages?filter=${encodeURIComponent(f)}&q=${encodeURIComponent(q.trim())}`
+      );
       setItems(res.conversations || []);
+      setReqCount(res.requests_count || 0);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [filter, searchQ]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    load(filter, searchQ);
+  }, [filter]);
+
+  const handleCreateGroup = async () => {
+    if (!groupTitle.trim() || creatingGroup) return;
+    setCreatingGroup(true);
+    try {
+      const res = await apiRequest<{ conversation_id: string }>('/messages/group', {
+        method: 'POST',
+        body: { title: groupTitle.trim(), description: groupDesc.trim(), member_ids: [] },
+      });
+      setGroupTitle('');
+      setGroupDesc('');
+      setGroupOpen(false);
+      router.push(`/chat/${res.conversation_id}`);
+    } catch (err: any) {
+      Alert.alert('Gagal Buat Grup', err?.message || 'Tidak dapat membuat grup.');
+    } finally {
+      setCreatingGroup(false);
+    }
+  };
+
+  const respondRequest = async (convId: string, decision: 'accept' | 'decline') => {
+    try {
+      await apiRequest(`/messages/${convId}/request`, { method: 'POST', body: { decision } });
+      load(filter, searchQ);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message);
+    }
+  };
 
   const deleteSingleChat = (conv: ConversationItem) => {
     Alert.alert('Hapus Chat', `Hapus percakapan dengan ${conv.display_title}?`, [
@@ -52,7 +106,7 @@ export default function MessagesScreen() {
 
   const deleteAllChats = () => {
     if (items.length === 0) return;
-    Alert.alert('Hapus Semua Chat', 'Hapus SEMUA percakapan dari daftar pesan Anda? Tindakan ini tidak dapat dibatalkan.', [
+    Alert.alert('Hapus Semua Chat', 'Hapus SEMUA percakapan dari daftar pesan Anda?', [
       { text: 'Batal', style: 'cancel' },
       {
         text: 'Hapus Semua',
@@ -70,29 +124,81 @@ export default function MessagesScreen() {
     ]);
   };
 
+  const filters: Array<{ key: InboxFilter; label: string }> = [
+    { key: 'all', label: 'Semua' },
+    { key: 'unread', label: 'Belum Dibaca' },
+    { key: 'friends', label: 'Teman' },
+    { key: 'groups', label: 'Grup' },
+    { key: 'requests', label: reqCount > 0 ? `Permintaan (${reqCount})` : 'Permintaan' },
+    { key: 'archived', label: 'Arsip' },
+  ];
+
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg }}>
-      {items.length > 0 && (
-        <View style={[styles.topActionBar, { backgroundColor: palette.surface, borderBottomColor: palette.border }]}>
-          <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '600' }}>{items.length} percakapan</Text>
-          <Pressable onPress={deleteAllChats} style={[styles.clearAllBtn, { backgroundColor: palette.dangerSoft }]}>
-            <Trash2 size={14} color={palette.danger} />
-            <Text style={{ color: palette.danger, fontWeight: '700', fontSize: 12 }}>Hapus Semua Chat</Text>
+      {/* Messenger Search & New Group Header */}
+      <View style={[styles.headWrap, { backgroundColor: palette.surface, borderBottomColor: palette.border }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={[styles.searchBox, { backgroundColor: palette.elevated, borderColor: palette.border }]}>
+            <Search size={15} color={palette.muted} />
+            <TextInput
+              value={searchQ}
+              onChangeText={setSearchQ}
+              onSubmitEditing={() => load(filter, searchQ)}
+              placeholder="Cari percakapan..."
+              placeholderTextColor={palette.muted}
+              style={{ flex: 1, color: palette.text, fontSize: 13 }}
+            />
+          </View>
+          <Pressable onPress={() => setGroupOpen(true)} style={[styles.newGrpBtn, { backgroundColor: palette.violet }]}>
+            <Plus size={15} color="#FFF" />
+            <Users size={15} color="#FFF" />
           </Pressable>
+          {items.length > 0 && (
+            <Pressable onPress={deleteAllChats} style={[styles.newGrpBtn, { backgroundColor: palette.dangerSoft }]}>
+              <Trash2 size={15} color={palette.danger} />
+            </Pressable>
+          )}
         </View>
-      )}
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 10 }}>
+          {filters.map((f) => {
+            const active = filter === f.key;
+            return (
+              <Pressable
+                key={f.key}
+                onPress={() => setFilter(f.key)}
+                style={[
+                  styles.filterPill,
+                  {
+                    backgroundColor: active ? palette.violetSoft : palette.elevated,
+                    borderColor: active ? palette.violet : palette.border,
+                  },
+                ]}
+              >
+                <Text style={{ color: active ? palette.violet : palette.muted, fontWeight: '700', fontSize: 12 }}>
+                  {f.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       <FlatList
         data={items}
         keyExtractor={(c) => c.id}
-        contentContainerStyle={{ padding: 14 }}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={palette.violet} />}
+        contentContainerStyle={{ padding: 14, paddingBottom: 36 }}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load(filter, searchQ)} tintColor={palette.violet} />}
         ListEmptyComponent={
           loading ? (
             <ActivityIndicator color={palette.violet} style={{ marginTop: 32 }} />
           ) : (
             <Text style={{ color: palette.muted, textAlign: 'center', marginTop: 36 }}>
-              Belum ada percakapan. Cari teman di Explore untuk mulai mengobrol.
+              {filter === 'requests'
+                ? 'Tidak ada permintaan pesan.'
+                : filter === 'archived'
+                  ? 'Belum ada percakapan diarsipkan.'
+                  : 'Belum ada percakapan. Cari teman di Explore atau buat Grup baru!'}
             </Text>
           )
         }
@@ -103,21 +209,38 @@ export default function MessagesScreen() {
               onLongPress={() => deleteSingleChat(item)}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}
             >
-              <Avatar uri={item.peer?.avatar_url} name={item.display_title} size={44} />
+              <View style={{ position: 'relative' }}>
+                <Avatar uri={item.type === 'group' ? item.avatar_url : item.peer?.avatar_url} name={item.display_title} size={44} />
+                {Boolean(item.peer?.is_online) && <View style={[styles.onlineDot, { borderColor: palette.surface }]} />}
+              </View>
               <View style={{ flex: 1 }}>
-                <StyledName
-                  name={item.display_title}
-                  nameColor={(item.peer as any)?.name_color}
-                  nameGradient={(item.peer as any)?.name_gradient}
-                  nameFont={(item.peer as any)?.name_font}
-                  nameEffect={(item.peer as any)?.name_effect}
-                  fallbackColor={palette.text}
-                  fontSize={15}
-                  fontWeight="700"
-                />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                  <StyledName
+                    name={item.display_title}
+                    nameColor={item.peer?.name_color}
+                    nameGradient={item.peer?.name_gradient}
+                    nameFont={item.peer?.name_font}
+                    nameEffect={item.peer?.name_effect}
+                    fallbackColor={palette.text}
+                    fontSize={15}
+                    fontWeight="700"
+                  />
+                  {Boolean(item.is_pinned) && <Text style={{ fontSize: 11 }}>📌</Text>}
+                  {Boolean(item.is_muted) && <Text style={{ fontSize: 11 }}>🔕</Text>}
+                </View>
                 <Text style={{ color: palette.muted, fontSize: 13, marginTop: 2 }} numberOfLines={1}>
-                  {item.last_body || 'Tap to start messaging'}
+                  {item.last_body || 'Tap untuk mulai mengobrol'}
                 </Text>
+                {filter === 'requests' && (
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                    <Pressable onPress={() => respondRequest(item.id, 'accept')} style={[styles.reqBtn, { backgroundColor: palette.violet }]}>
+                      <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '700' }}>Terima</Text>
+                    </Pressable>
+                    <Pressable onPress={() => respondRequest(item.id, 'decline')} style={[styles.reqBtn, { backgroundColor: palette.dangerSoft }]}>
+                      <Text style={{ color: palette.danger, fontSize: 11, fontWeight: '700' }}>Tolak</Text>
+                    </Pressable>
+                  </View>
+                )}
               </View>
               {item.unread_count > 0 && (
                 <View style={[styles.badge, { backgroundColor: palette.violet }]}>
@@ -125,23 +248,62 @@ export default function MessagesScreen() {
                 </View>
               )}
             </Pressable>
-            <Pressable
-              onPress={() => deleteSingleChat(item)}
-              style={{ padding: 8 }}
-              accessibilityLabel="Hapus chat"
-            >
+            <Pressable onPress={() => deleteSingleChat(item)} style={{ padding: 8 }} accessibilityLabel="Hapus chat">
               <Trash2 size={17} color={palette.danger} />
             </Pressable>
           </View>
         )}
       />
+
+      {/* Create Group Modal */}
+      <Modal visible={groupOpen} animationType="slide" transparent onRequestClose={() => setGroupOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setGroupOpen(false)}>
+          <Pressable style={[styles.sheet, { backgroundColor: palette.surface }]} onPress={() => {}}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Buat Grup NUVORA</Text>
+              <Pressable onPress={() => setGroupOpen(false)}>
+                <X size={20} color={palette.muted} />
+              </Pressable>
+            </View>
+            <TextInput
+              value={groupTitle}
+              onChangeText={setGroupTitle}
+              placeholder="Nama Grup (mis. Komunitas Kreator)"
+              placeholderTextColor={palette.muted}
+              style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
+            />
+            <TextInput
+              value={groupDesc}
+              onChangeText={setGroupDesc}
+              placeholder="Deskripsi singkat (opsional)"
+              placeholderTextColor={palette.muted}
+              style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border, marginTop: 10 }]}
+            />
+            <Pressable
+              onPress={handleCreateGroup}
+              disabled={creatingGroup || !groupTitle.trim()}
+              style={[styles.createBtn, { backgroundColor: palette.violet, opacity: creatingGroup || !groupTitle.trim() ? 0.55 : 1 }]}
+            >
+              <Text style={{ color: '#FFF', fontWeight: '800' }}>{creatingGroup ? 'Membuat...' : 'Buat Grup'}</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  topActionBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1 },
-  clearAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.pill },
+  headWrap: { paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1 },
+  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, height: 38, borderRadius: 99, borderWidth: 1 },
+  newGrpBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: 38, paddingHorizontal: 11, borderRadius: 99 },
+  filterPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99, borderWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: Radius.lg, borderWidth: 1, marginBottom: 10 },
+  onlineDot: { position: 'absolute', right: 0, bottom: 0, width: 12, height: 12, borderRadius: 6, backgroundColor: '#22C55E', borderWidth: 2 },
+  reqBtn: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99 },
   badge: { minWidth: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(10,12,20,0.72)', justifyContent: 'flex-end' },
+  sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 32 },
+  input: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  createBtn: { marginTop: 14, borderRadius: 99, paddingVertical: 13, alignItems: 'center' },
 });

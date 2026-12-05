@@ -36,6 +36,24 @@ export default function SettingsScreen() {
   const [codeSent, setCodeSent] = useState(false);
   const [confirmingCode, setConfirmingCode] = useState(false);
 
+  // Account Settings (Change Username/Display Name, Email, Password)
+  const [accDisplay, setAccDisplay] = useState(user?.display_name || '');
+  const [accUsername, setAccUsername] = useState(user?.username || '');
+  const [savingUser, setSavingUser] = useState(false);
+
+  const [newEmail, setNewEmail] = useState(user?.email || '');
+  const [emailPw, setEmailPw] = useState('');
+  const [savingEmail, setSavingEmail] = useState(false);
+
+  const [currPw, setCurrPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [savingPw, setSavingPw] = useState(false);
+
+  // Messenger Privacy toggles
+  const [showRR, setShowRR] = useState(user?.show_read_receipts !== 0 && user?.show_read_receipts !== false);
+  const [showLS, setShowLS] = useState(user?.show_last_seen !== 0 && user?.show_last_seen !== false);
+  const [allowMR, setAllowMR] = useState(user?.allow_message_requests !== 0 && user?.allow_message_requests !== false);
+
   const isPrem = Boolean(
     user?.admin_role ||
     user?.subscription_tier === 'plus' ||
@@ -101,6 +119,62 @@ export default function SettingsScreen() {
       Alert.alert('Gagal', err?.message || 'Kode verifikasi salah atau kedaluwarsa.');
     } finally {
       setConfirmingCode(false);
+    }
+  };
+
+  const handleSaveUsername = async () => {
+    if (savingUser || !accUsername.trim()) return;
+    setSavingUser(true);
+    try {
+      await apiRequest('/account/username', {
+        method: 'POST',
+        body: { username: accUsername.trim(), display_name: accDisplay.trim() || accUsername.trim() },
+      });
+      await refreshMe().catch(() => {});
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Tidak dapat mengubah username.');
+    } finally {
+      setSavingUser(false);
+    }
+  };
+
+  const handleSaveEmail = async () => {
+    if (savingEmail || !newEmail.trim() || !emailPw) {
+      Alert.alert('Lengkapi Data', 'Masukkan email baru dan kata sandi saat ini.');
+      return;
+    }
+    setSavingEmail(true);
+    try {
+      await apiRequest('/account/email', {
+        method: 'POST',
+        body: { email: newEmail.trim(), current_password: emailPw },
+      });
+      setEmailPw('');
+      await refreshMe().catch(() => {});
+    } catch (err: any) {
+      Alert.alert('Gagal Ganti Email', err?.message || 'Tidak dapat mengubah email.');
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
+  const handleSavePassword = async () => {
+    if (savingPw || !currPw || newPw.length < 8) {
+      Alert.alert('Lengkapi Data', 'Masukkan kata sandi saat ini dan kata sandi baru minimal 8 karakter.');
+      return;
+    }
+    setSavingPw(true);
+    try {
+      await apiRequest('/account/password', {
+        method: 'POST',
+        body: { current_password: currPw, new_password: newPw },
+      });
+      setCurrPw('');
+      setNewPw('');
+    } catch (err: any) {
+      Alert.alert('Gagal Ganti Password', err?.message || 'Tidak dapat mengubah kata sandi.');
+    } finally {
+      setSavingPw(false);
     }
   };
 
@@ -322,6 +396,102 @@ export default function SettingsScreen() {
         )}
       </View>
 
+      {/* Account Settings: Username, Email & Password */}
+      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: cardBorderW }]}>
+        <Text style={[styles.title, { color: palette.text }]}>Pengaturan Akun</Text>
+
+        <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 4 }}>Display Name</Text>
+        <TextInput
+          value={accDisplay}
+          onChangeText={setAccDisplay}
+          style={[styles.inputBox, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
+        />
+        <Text style={{ color: palette.muted, fontSize: 12, marginTop: 8, marginBottom: 4 }}>Username</Text>
+        <TextInput
+          value={accUsername}
+          onChangeText={setAccUsername}
+          autoCapitalize="none"
+          style={[styles.inputBox, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
+        />
+        <Pressable
+          onPress={handleSaveUsername}
+          disabled={savingUser}
+          style={[styles.btn, { backgroundColor: palette.violet, marginTop: 10, opacity: savingUser ? 0.6 : 1 }]}
+        >
+          <Text style={{ color: '#FFF', fontWeight: '700' }}>{savingUser ? 'Menyimpan...' : 'Simpan Nama & Username'}</Text>
+        </Pressable>
+
+        <View style={{ height: 1, backgroundColor: palette.border, marginVertical: 14 }} />
+        <Text style={{ color: palette.text, fontWeight: '800', fontSize: 14, marginBottom: 8 }}>Ganti Email</Text>
+        <TextInput
+          value={newEmail}
+          onChangeText={setNewEmail}
+          autoCapitalize="none"
+          keyboardType="email-address"
+          placeholder="Email baru"
+          placeholderTextColor={palette.muted}
+          style={[styles.inputBox, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
+        />
+        <TextInput
+          value={emailPw}
+          onChangeText={setEmailPw}
+          secureTextEntry
+          placeholder="Konfirmasi kata sandi saat ini"
+          placeholderTextColor={palette.muted}
+          style={[styles.inputBox, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border, marginTop: 8 }]}
+        />
+        <Pressable
+          onPress={handleSaveEmail}
+          disabled={savingEmail}
+          style={[styles.btn, { backgroundColor: palette.elevated, marginTop: 10, opacity: savingEmail ? 0.6 : 1 }]}
+        >
+          <Text style={{ color: palette.text, fontWeight: '700' }}>{savingEmail ? 'Menyimpan...' : 'Perbarui Email'}</Text>
+        </Pressable>
+
+        <View style={{ height: 1, backgroundColor: palette.border, marginVertical: 14 }} />
+        <Text style={{ color: palette.text, fontWeight: '800', fontSize: 14, marginBottom: 8 }}>Ganti Kata Sandi</Text>
+        <TextInput
+          value={currPw}
+          onChangeText={setCurrPw}
+          secureTextEntry
+          placeholder="Kata sandi saat ini"
+          placeholderTextColor={palette.muted}
+          style={[styles.inputBox, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
+        />
+        <TextInput
+          value={newPw}
+          onChangeText={setNewPw}
+          secureTextEntry
+          placeholder="Kata sandi baru (minimal 8 karakter)"
+          placeholderTextColor={palette.muted}
+          style={[styles.inputBox, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border, marginTop: 8 }]}
+        />
+        <Pressable
+          onPress={handleSavePassword}
+          disabled={savingPw}
+          style={[styles.btn, { backgroundColor: palette.elevated, marginTop: 10, opacity: savingPw ? 0.6 : 1 }]}
+        >
+          <Text style={{ color: palette.text, fontWeight: '700' }}>{savingPw ? 'Menyimpan...' : 'Perbarui Kata Sandi'}</Text>
+        </Pressable>
+      </View>
+
+      {/* Messenger Privacy */}
+      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: cardBorderW }]}>
+        <Text style={[styles.title, { color: palette.text }]}>Privasi NUVORA Messenger</Text>
+        <View style={styles.toggleRow}>
+          <Text style={{ color: palette.text, fontWeight: '700', flex: 1 }}>Tanda Dibaca (Read Receipts ✓✓)</Text>
+          <Switch value={showRR} onValueChange={(v) => { setShowRR(v); savePrefs({ show_read_receipts: v ? 1 : 0 }); }} trackColor={{ true: palette.violet }} />
+        </View>
+        <View style={[styles.toggleRow, { borderTopWidth: 1, borderTopColor: palette.border }]}>
+          <Text style={{ color: palette.text, fontWeight: '700', flex: 1 }}>Tampilkan Terakhir Dilihat</Text>
+          <Switch value={showLS} onValueChange={(v) => { setShowLS(v); savePrefs({ show_last_seen: v ? 1 : 0 }); }} trackColor={{ true: palette.violet }} />
+        </View>
+        <View style={[styles.toggleRow, { borderTopWidth: 1, borderTopColor: palette.border }]}>
+          <Text style={{ color: palette.text, fontWeight: '700', flex: 1 }}>Izinkan Permintaan Pesan</Text>
+          <Switch value={allowMR} onValueChange={(v) => { setAllowMR(v); savePrefs({ allow_message_requests: v ? 1 : 0 }); }} trackColor={{ true: palette.violet }} />
+        </View>
+      </View>
+
       {/* Language & Privacy */}
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: cardBorderW }]}>
         <Text style={[styles.title, { color: palette.text }]}>Bahasa</Text>
@@ -401,4 +571,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: Radius.pill, borderWidth: 1 },
   btn: { paddingVertical: 12, borderRadius: Radius.pill, alignItems: 'center' },
+  inputBox: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14 },
 });

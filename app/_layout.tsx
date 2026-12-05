@@ -160,6 +160,7 @@ export default function RootLayout() {
           <Stack.Screen name="post/[id]" options={{ title: 'Post' }} />
           <Stack.Screen name="chat/[id]" options={{ title: 'Conversation' }} />
           <Stack.Screen name="user/[username]" options={{ title: 'Profile' }} />
+          <Stack.Screen name="group/[slug]" options={{ title: 'Grup NUVORA' }} />
           <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
           <Stack.Screen name="friends" options={{ title: 'Friends & Requests' }} />
           <Stack.Screen name="identity-studio" options={{ title: 'Identity Studio' }} />

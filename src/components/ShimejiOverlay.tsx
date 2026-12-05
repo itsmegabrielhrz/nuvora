@@ -134,7 +134,7 @@ function ShimejiBuddy({
   palette: ThemePalette;
 }) {
   const dims = Dimensions.get('window');
-  const floorY = Math.max(120, dims.height - 146);
+  const floorY = Math.max(120, dims.height - 114);
   const usableW = Math.max(80, dims.width - PET_SIZE - 16);
   const startX = Math.round(8 + (usableW * (index + 0.5)) / Math.max(1, total));
   const baseSpeed = 2.0 + (index % 3) * 0.55;
@@ -162,7 +162,7 @@ function ShimejiBuddy({
       tick++;
       const win = Dimensions.get('window');
       const w = win.width;
-      const curFloor = Math.max(120, win.height - 146);
+      const curFloor = Math.max(120, win.height - 114);
       const m = modeRef.current;
 
       if (m === 'fall') {
@@ -250,7 +250,7 @@ function ShimejiBuddy({
         if (Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4) movedRef.current = true;
         const win = Dimensions.get('window');
         posX.current = Math.max(4, Math.min(win.width - PET_SIZE - 4, dragOrigin.current.x + g.dx));
-        posY.current = Math.max(54, Math.min(win.height - PET_SIZE - 70, dragOrigin.current.y + g.dy));
+        posY.current = Math.max(54, Math.min(win.height - PET_SIZE - 36, dragOrigin.current.y + g.dy));
         animPos.setValue({ x: posX.current, y: posY.current });
       },
       onPanResponderRelease: () => {

@@ -31,6 +31,9 @@ export interface UserProfile {
   shimeji_count?: number;
   show_emoji_effects?: number | boolean;
   show_name_effects?: number | boolean;
+  show_read_receipts?: number | boolean;
+  show_last_seen?: number | boolean;
+  allow_message_requests?: number | boolean;
 }
 
 export interface PostMedia {
@@ -130,13 +133,27 @@ export interface ConversationItem {
   id: string;
   type: 'direct' | 'group';
   display_title: string;
+  official_title?: string;
+  local_nickname?: string | null;
   last_body: string | null;
+  last_message_at?: string | null;
   unread_count: number;
+  is_pinned?: number | boolean;
+  is_archived?: number | boolean;
+  is_muted?: number | boolean;
+  request_status?: 'accepted' | 'pending' | 'declined';
+  members_count?: number;
+  avatar_url?: string | null;
   peer?: {
     user_id: string;
     username: string;
     display_name: string;
     avatar_url: string | null;
+    is_online?: boolean;
+    name_color?: string | null;
+    name_gradient?: string | null;
+    name_font?: string | null;
+    name_effect?: string | null;
   } | null;
 }
 
@@ -152,11 +169,21 @@ export interface ChatMessage {
     attachment_type: string;
   } | null;
   display_name: string;
+  sender_nickname?: string | null;
   username: string;
+  name_color?: string | null;
+  name_gradient?: string | null;
+  name_font?: string | null;
+  name_effect?: string | null;
   body: string;
   attachment_url: string | null;
   attachment_name?: string | null;
   attachment_type: string;
+  sticker_id?: string | null;
+  is_pinned?: boolean;
+  is_forwarded?: boolean;
+  is_read?: boolean;
+  reactions?: Array<{ emoji: string; count: number; mine: boolean }>;
   is_edited?: boolean;
   is_deleted?: boolean;
   created_at: string;

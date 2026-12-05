@@ -20,13 +20,16 @@ import * as ImagePicker from 'expo-image-picker';
 import {
   FileText,
   Image as ImageIcon,
+  Info,
   Mic,
   Paperclip,
   Pause,
   Pencil,
+  Pin,
   Play,
   Reply,
   Send,
+  Smile,
   Square,
   Trash2,
   X,
@@ -50,6 +53,13 @@ export default function ChatDetailScreen() {
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [editingMsg, setEditingMsg] = useState<ChatMessage | null>(null);
   const [viewerImg, setViewerImg] = useState<string | null>(null);
+  const [chatTheme, setChatTheme] = useState<{ preset?: string; bubble_mine?: string; bubble_other?: string }>({});
+  const [reactTargetId, setReactTargetId] = useState<string | null>(null);
+  const [stickerOpen, setStickerOpen] = useState(false);
+  const [stickerPacks, setStickerPacks] = useState<any[]>([]);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [details, setDetails] = useState<any | null>(null);
+  const [nickDraft, setNickDraft] = useState('');
 
   // Voice Note Recording & Playback
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
@@ -64,9 +74,10 @@ export default function ChatDetailScreen() {
   const loadMessages = useCallback(async () => {
     if (!id) return;
     try {
-      const res = await apiRequest<{ messages: ChatMessage[]; typing?: Array<{ display_name: string }> }>(`/messages/${id}`);
+      const res = await apiRequest<{ messages: ChatMessage[]; typing?: Array<{ display_name: string }>; chat_theme?: any }>(`/messages/${id}`);
       setMessages(res.messages || []);
       setTypingNames((res.typing || []).map((t) => t.display_name));
+      if (res.chat_theme) setChatTheme(res.chat_theme);
     } catch {
       // Quietly ignore transient poll errors
     }
@@ -284,6 +295,96 @@ export default function ChatDetailScreen() {
 
   const formatTimer = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+  const openChatInfo = async () => {
+    if (!id) return;
+    setInfoOpen(true);
+    try {
+      const res = await apiRequest<{ details: any }>(`/messages/${id}/details`);
+      setDetails(res.details);
+      const other = (res.details?.members || []).find((mb: any) => mb.user_id !== user?.id);
+      setNickDraft(other?.nickname || '');
+    } catch {}
+  };
+
+  const toggleStickerPicker = async () => {
+    const next = !stickerOpen;
+    setStickerOpen(next);
+    if (next && stickerPacks.length === 0) {
+      try {
+        const res = await apiRequest<{ packs: any[] }>('/messages/stickers');
+        setStickerPacks(res.packs || []);
+      } catch {}
+    }
+  };
+
+  const sendSticker = async (stickerId: string) => {
+    if (!id) return;
+    setStickerOpen(false);
+    try {
+      const res = await apiRequest<{ message: ChatMessage }>(`/messages/${id}`, {
+        method: 'POST',
+        body: { sticker_id: stickerId, client_temp_id: `st_${Date.now()}` },
+      });
+      setMessages((prev) => [...prev, res.message]);
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message);
+    }
+  };
+
+  const reactToMsg = async (msgId: string, emoji: string) => {
+    if (!id) return;
+    setReactTargetId(null);
+    try {
+      const res = await apiRequest<{ reactions: any[] }>(`/messages/${id}/react/${msgId}`, {
+        method: 'POST',
+        body: { emoji },
+      });
+      setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, reactions: res.reactions } : m)));
+    } catch {}
+  };
+
+  const togglePinMsg = async (msgId: string) => {
+    if (!id) return;
+    try {
+      const res = await apiRequest<{ is_pinned: boolean }>(`/messages/${id}/pin/${msgId}`, { method: 'POST' });
+      setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, is_pinned: res.is_pinned } : m)));
+    } catch (err: any) {
+      Alert.alert('Info', err?.message);
+    }
+  };
+
+  const toggleConvFlag = async (flag: 'pin' | 'mute' | 'archive') => {
+    if (!id) return;
+    try {
+      await apiRequest(`/messages/${id}/flag`, { method: 'POST', body: { flag } });
+      openChatInfo();
+    } catch {}
+  };
+
+  const savePeerNickname = async () => {
+    if (!id || !details) return;
+    const other = (details.members || []).find((mb: any) => mb.user_id !== user?.id) || details.members?.[0];
+    if (!other) return;
+    try {
+      await apiRequest(`/messages/${id}/nickname`, {
+        method: 'POST',
+        body: { target_user_id: other.user_id, nickname: nickDraft },
+      });
+      openChatInfo();
+    } catch {}
+  };
+
+  const applyChatThemePreset = async (preset: string, reset = false) => {
+    if (!id) return;
+    try {
+      const res = await apiRequest<{ theme: any }>(`/messages/${id}/theme`, {
+        method: 'POST',
+        body: reset ? { reset: 1 } : { preset },
+      });
+      if (res.theme) setChatTheme(res.theme);
+    } catch {}
+  };
+
   const deleteWholeChat = () => {
     if (!id) return;
     Alert.alert('Hapus Chat Ini', 'Hapus seluruh percakapan ini dari daftar pesan Anda?', [
@@ -311,13 +412,19 @@ export default function ChatDetailScreen() {
       keyboardVerticalOffset={88}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 8, backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.border }}>
-        <Text style={{ color: typingNames.length > 0 ? palette.mint : palette.muted, fontSize: 12, fontWeight: '600' }}>
-          {typingNames.length > 0 ? `${typingNames.join(', ')} sedang mengetik...` : 'Pesan Langsung'}
+        <Text style={{ color: typingNames.length > 0 ? palette.mint : palette.muted, fontSize: 12, fontWeight: '600', flex: 1 }} numberOfLines={1}>
+          {typingNames.length > 0 ? `${typingNames.join(', ')} sedang mengetik...` : 'NUVORA Messenger'}
         </Text>
-        <Pressable onPress={deleteWholeChat} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, backgroundColor: palette.dangerSoft }}>
-          <Trash2 size={13} color={palette.danger} />
-          <Text style={{ color: palette.danger, fontSize: 11, fontWeight: '700' }}>Hapus Chat</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Pressable onPress={openChatInfo} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, backgroundColor: palette.violetSoft }}>
+            <Info size={13} color={palette.violet} />
+            <Text style={{ color: palette.violet, fontSize: 11, fontWeight: '700' }}>Tema &amp; Info</Text>
+          </Pressable>
+          <Pressable onPress={deleteWholeChat} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, backgroundColor: palette.dangerSoft }}>
+            <Trash2 size={13} color={palette.danger} />
+            <Text style={{ color: palette.danger, fontSize: 11, fontWeight: '700' }}>Hapus</Text>
+          </Pressable>
+        </View>
       </View>
 
       <FlatList
@@ -329,17 +436,36 @@ export default function ChatDetailScreen() {
         renderItem={({ item }) => {
           const mine = item.sender_id === user?.id;
           const isDel = Boolean(item.is_deleted);
-          const attUrl = resolveMediaUrl(item.attachment_url);
+          const isSt = !isDel && item.attachment_type === 'sticker';
+          const attUrl = item.attachment_url && !item.attachment_url.startsWith('emoji:')
+            ? resolveMediaUrl(item.attachment_url)
+            : item.attachment_url;
+          const myBg = chatTheme.bubble_mine || palette.violet;
+          const otherBg = chatTheme.bubble_other || palette.surface;
           return (
             <View
               style={[
                 styles.bubble,
-                mine
-                  ? { alignSelf: 'flex-end', backgroundColor: palette.violet }
-                  : { alignSelf: 'flex-start', backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1 },
+                isSt
+                  ? { alignSelf: mine ? 'flex-end' : 'flex-start', backgroundColor: 'transparent', padding: 4 }
+                  : mine
+                    ? { alignSelf: 'flex-end', backgroundColor: myBg }
+                    : { alignSelf: 'flex-start', backgroundColor: otherBg, borderColor: palette.border, borderWidth: 1 },
                 isDel && { opacity: 0.65 },
               ]}
             >
+              {!isDel && item.is_forwarded && (
+                <Text style={{ color: mine ? 'rgba(255,255,255,0.8)' : palette.muted, fontSize: 10, marginBottom: 4 }}>↪ Diteruskan</Text>
+              )}
+
+              {/* Sticker Rendering */}
+              {isSt && attUrl && (
+                attUrl.startsWith('emoji:') ? (
+                  <Text style={{ fontSize: 52 }}>{attUrl.slice(6)}</Text>
+                ) : (
+                  <Image source={{ uri: attUrl }} style={{ width: 110, height: 110 }} resizeMode="contain" />
+                )
+              )}
               {/* Quoted Reply Preview */}
               {!isDel && item.reply_preview && (
                 <View style={styles.replyQuote}>
@@ -391,37 +517,84 @@ export default function ChatDetailScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 6 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   <StyledName
-                    name={item.display_name}
+                    name={item.sender_nickname || item.display_name}
                     nameColor={item.name_color}
                     nameGradient={item.name_gradient}
                     nameFont={item.name_font}
                     nameEffect={(item as any).name_effect}
-                    fallbackColor={mine ? 'rgba(255,255,255,0.85)' : palette.muted}
+                    fallbackColor={mine && !isSt ? 'rgba(255,255,255,0.85)' : palette.muted}
                     fontSize={11}
                     fontWeight="700"
                   />
+                  {!isDel && item.is_pinned ? <Text style={{ fontSize: 10 }}>📌</Text> : null}
                   {!isDel && item.is_edited ? (
-                    <Text style={{ color: mine ? 'rgba(255,255,255,0.75)' : palette.muted, fontSize: 11 }}>· (edited)</Text>
+                    <Text style={{ color: mine && !isSt ? 'rgba(255,255,255,0.75)' : palette.muted, fontSize: 11 }}>· (edited)</Text>
+                  ) : null}
+                  {mine && !isDel ? (
+                    <Text style={{ color: item.is_read ? palette.mint : 'rgba(255,255,255,0.75)', fontSize: 11, fontWeight: '800' }}>
+                      {item.is_read ? '✓✓' : '✓'}
+                    </Text>
                   ) : null}
                 </View>
                 {!isDel && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+                    <Pressable onPress={() => setReactTargetId(reactTargetId === item.id ? null : item.id)}>
+                      <Smile size={14} color={mine && !isSt ? '#FFF' : palette.muted} />
+                    </Pressable>
                     <Pressable onPress={() => { setEditingMsg(null); setReplyTo(item); }}>
-                      <Reply size={14} color={mine ? '#FFF' : palette.muted} />
+                      <Reply size={14} color={mine && !isSt ? '#FFF' : palette.muted} />
+                    </Pressable>
+                    <Pressable onPress={() => togglePinMsg(item.id)}>
+                      <Pin size={13} color={item.is_pinned ? palette.mint : (mine && !isSt ? '#FFF' : palette.muted)} />
                     </Pressable>
                     {mine && item.body.trim().length > 0 && (
                       <Pressable onPress={() => { setReplyTo(null); setEditingMsg(item); setBody(item.body); }}>
-                        <Pencil size={13} color="#FFF" />
+                        <Pencil size={13} color={mine && !isSt ? '#FFF' : palette.muted} />
                       </Pressable>
                     )}
                     {mine && (
                       <Pressable onPress={() => deleteMsg(item)}>
-                        <Trash2 size={13} color="#FFF" />
+                        <Trash2 size={13} color={mine && !isSt ? '#FFF' : palette.danger} />
                       </Pressable>
                     )}
                   </View>
                 )}
               </View>
+
+              {/* Reactions Pills */}
+              {!isDel && item.reactions && item.reactions.length > 0 && (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+                  {item.reactions.map((rx) => (
+                    <Pressable
+                      key={rx.emoji}
+                      onPress={() => reactToMsg(item.id, rx.emoji)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 3,
+                        paddingHorizontal: 7,
+                        paddingVertical: 2,
+                        borderRadius: 99,
+                        backgroundColor: rx.mine ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.22)',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12 }}>{rx.emoji}</Text>
+                      <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '700' }}>{rx.count}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+
+              {/* Quick Reaction Picker Bar */}
+              {reactTargetId === item.id && (
+                <View style={{ flexDirection: 'row', gap: 6, marginTop: 6, backgroundColor: palette.surface, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 99 }}>
+                  {['👍', '❤️', '😂', '😮', '😢', '🔥'].map((em) => (
+                    <Pressable key={em} onPress={() => reactToMsg(item.id, em)}>
+                      <Text style={{ fontSize: 18 }}>{em}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
             </View>
           );
         }}
@@ -444,6 +617,36 @@ export default function ChatDetailScreen() {
         </View>
       )}
 
+      {/* Sticker Studio Quick Drawer */}
+      {stickerOpen && (
+        <View style={{ maxHeight: 200, backgroundColor: palette.surface, borderTopWidth: 1, borderTopColor: palette.border, padding: 10 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 12 }}>NUVORA Sticker Studio</Text>
+            <Pressable onPress={() => setStickerOpen(false)}>
+              <X size={16} color={palette.muted} />
+            </Pressable>
+          </View>
+          <FlatList
+            horizontal
+            data={stickerPacks.flatMap((p) => p.stickers || [])}
+            keyExtractor={(s) => s.id}
+            showsHorizontalScrollIndicator={false}
+            renderItem={({ item: st }) => (
+              <Pressable
+                onPress={() => sendSticker(st.id)}
+                style={{ width: 68, height: 68, marginRight: 8, borderRadius: 12, backgroundColor: palette.elevated, alignItems: 'center', justifyContent: 'center' }}
+              >
+                {String(st.asset_url).startsWith('emoji:') ? (
+                  <Text style={{ fontSize: 32 }}>{String(st.asset_url).slice(6)}</Text>
+                ) : (
+                  <Image source={{ uri: st.asset_url }} style={{ width: 54, height: 54 }} resizeMode="contain" />
+                )}
+              </Pressable>
+            )}
+          />
+        </View>
+      )}
+
       {/* Voice Note Recording Bar OR Standard Input Bar */}
       {recording ? (
         <View style={[styles.bar, { backgroundColor: palette.surface, borderTopColor: palette.danger }]}>
@@ -460,6 +663,9 @@ export default function ChatDetailScreen() {
         </View>
       ) : (
         <View style={[styles.bar, { backgroundColor: palette.surface, borderTopColor: palette.border }]}>
+          <Pressable onPress={toggleStickerPicker} style={[styles.iconBtn, { backgroundColor: stickerOpen ? palette.violetSoft : palette.elevated }]}>
+            <Smile size={17} color={stickerOpen ? palette.violet : palette.text} />
+          </Pressable>
           <Pressable onPress={sendMedia} style={[styles.iconBtn, { backgroundColor: palette.elevated }]}>
             <ImageIcon size={17} color={palette.text} />
           </Pressable>
@@ -486,6 +692,82 @@ export default function ChatDetailScreen() {
           )}
         </View>
       )}
+
+      {/* Chat Info, Custom Nickname & Chat Theme Modal */}
+      <Modal visible={infoOpen} animationType="slide" transparent onRequestClose={() => setInfoOpen(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(10,12,20,0.75)', justifyContent: 'flex-end' }} onPress={() => setInfoOpen(false)}>
+          <Pressable style={{ backgroundColor: palette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 32 }} onPress={() => {}}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Info, Nickname &amp; Tema Chat</Text>
+              <Pressable onPress={() => setInfoOpen(false)}>
+                <X size={20} color={palette.muted} />
+              </Pressable>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+              <Pressable onPress={() => toggleConvFlag('pin')} style={{ flex: 1, paddingVertical: 9, borderRadius: 12, backgroundColor: palette.elevated, alignItems: 'center' }}>
+                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
+                  {details?.my_member?.is_pinned ? '📌 Lepas Pin' : '📌 Sematkan'}
+                </Text>
+              </Pressable>
+              <Pressable onPress={() => toggleConvFlag('mute')} style={{ flex: 1, paddingVertical: 9, borderRadius: 12, backgroundColor: palette.elevated, alignItems: 'center' }}>
+                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
+                  {details?.my_member?.is_muted ? '🔔 Bunyikan' : '🔕 Bisukan'}
+                </Text>
+              </Pressable>
+              <Pressable onPress={() => toggleConvFlag('archive')} style={{ flex: 1, paddingVertical: 9, borderRadius: 12, backgroundColor: palette.elevated, alignItems: 'center' }}>
+                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
+                  {details?.my_member?.is_archived ? '📂 Keluarkan' : '📦 Arsipkan'}
+                </Text>
+              </Pressable>
+            </View>
+
+            <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>Custom Chat Nickname (Lokal)</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+              <TextInput
+                value={nickDraft}
+                onChangeText={setNickDraft}
+                placeholder="Nama panggilan khusus di chat ini..."
+                placeholderTextColor={palette.muted}
+                style={{ flex: 1, backgroundColor: palette.elevated, color: palette.text, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13 }}
+              />
+              <Pressable onPress={savePeerNickname} style={{ backgroundColor: palette.violet, paddingHorizontal: 14, borderRadius: 12, justifyContent: 'center' }}>
+                <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }}>Simpan</Text>
+              </Pressable>
+            </View>
+
+            <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>Tema Gelembung Chat</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 10 }}>
+              {[
+                ['default', 'Default'],
+                ['midnight', 'Midnight'],
+                ['mint_breeze', 'Mint'],
+                ['kuromi_night', 'Kuromi'],
+                ['winter_frost', 'Winter'],
+                ['sunset_coral', 'Sunset'],
+              ].map(([pk, pl]) => (
+                <Pressable
+                  key={pk}
+                  onPress={() => applyChatThemePreset(pk)}
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 7,
+                    borderRadius: 99,
+                    backgroundColor: chatTheme.preset === pk ? palette.violetSoft : palette.elevated,
+                    borderWidth: 1,
+                    borderColor: chatTheme.preset === pk ? palette.violet : palette.border,
+                  }}
+                >
+                  <Text style={{ color: chatTheme.preset === pk ? palette.violet : palette.text, fontWeight: '700', fontSize: 12 }}>{pl}</Text>
+                </Pressable>
+              ))}
+              <Pressable onPress={() => applyChatThemePreset('default', true)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99, backgroundColor: palette.dangerSoft }}>
+                <Text style={{ color: palette.danger, fontWeight: '700', fontSize: 12 }}>Reset</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* Full-Screen Chat Image Viewer */}
       <Modal visible={Boolean(viewerImg)} animationType="fade" transparent>
