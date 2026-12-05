@@ -114,6 +114,8 @@ export interface CommentItem {
   name_effect?: string | null;
   content: string;
   media_url?: string | null;
+  reactions_count?: number;
+  user_reaction?: string | null;
   created_at: string;
 }
 

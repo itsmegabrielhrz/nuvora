@@ -111,6 +111,7 @@ export default function SubscriptionScreen() {
             fallbackColor={palette.text}
             fontSize={20}
             fontWeight="800"
+            forceAnimate
           />
         </View>
 

@@ -16,10 +16,11 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { BadgeCheck, Image as ImageIcon, Reply, Send, X } from 'lucide-react-native';
+import { BadgeCheck, Image as ImageIcon, Reply, Send, ThumbsUp, X } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
+import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/ReactionBadge';
 import { StyledName } from '@/components/StyledName';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
@@ -83,6 +84,7 @@ export default function PostDetailScreen() {
   const [commentMedia, setCommentMedia] = useState<PickedCommentMedia | null>(null);
   const [sending, setSending] = useState(false);
   const [replyTarget, setReplyTarget] = useState<{ parentId: string; displayName: string } | null>(null);
+  const [reactPickerCommentId, setReactPickerCommentId] = useState<string | null>(null);
   const [viewerImg, setViewerImg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -155,6 +157,8 @@ export default function PostDetailScreen() {
       name_gradient: user?.name_gradient || null,
       name_font: user?.name_font || null,
       name_effect: user?.name_effect || null,
+      reactions_count: 0,
+      user_reaction: null,
     };
     setComments((prev) => [...prev, optimistic]);
     setPost((p) => (p ? { ...p, comments_count: (p.comments_count || 0) + 1 } : p));
@@ -191,6 +195,40 @@ export default function PostDetailScreen() {
       Alert.alert('Error', err?.message || 'Unable to post comment.');
     } finally {
       setSending(false);
+    }
+  };
+
+  const reactComment = async (commentId: string, type: ReactionKey) => {
+    setReactPickerCommentId(null);
+    if (commentId.startsWith('tmp_')) return;
+    const prevList = comments;
+    setComments((list) =>
+      list.map((c) => {
+        if (c.id !== commentId) return c;
+        const wasSame = c.user_reaction === type;
+        const hadAny = Boolean(c.user_reaction);
+        const curCnt = Number(c.reactions_count || 0);
+        const nextCnt = wasSame ? Math.max(0, curCnt - 1) : hadAny ? curCnt : curCnt + 1;
+        return { ...c, user_reaction: wasSame ? null : type, reactions_count: nextCnt };
+      })
+    );
+    try {
+      const res = await apiRequest<{ reaction: { active: string | null; count: number } }>(
+        `/comments/${encodeURIComponent(commentId)}/react`,
+        { method: 'POST', body: { type } }
+      );
+      if (res?.reaction) {
+        setComments((list) =>
+          list.map((c) =>
+            c.id === commentId
+              ? { ...c, user_reaction: res.reaction.active, reactions_count: res.reaction.count }
+              : c
+          )
+        );
+      }
+    } catch (err: any) {
+      setComments(prevList);
+      Alert.alert('Error', err?.message || 'Gagal memberi reaksi komentar.');
     }
   };
 
@@ -284,16 +322,48 @@ export default function PostDetailScreen() {
                         <Image source={{ uri: cmMediaUrl }} style={styles.commentImg} resizeMode="cover" />
                       </Pressable>
                     ) : null}
-                    <Pressable
-                      onPress={() => {
-                        setReplyTarget({ parentId: cm.id, displayName: cm.display_name });
-                        inputRef.current?.focus();
-                      }}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 }}
-                    >
-                      <Reply size={13} color={palette.violet} />
-                      <Text style={{ color: palette.violet, fontWeight: '700', fontSize: 12 }}>Balas</Text>
-                    </Pressable>
+                    <View style={styles.cmActionRow}>
+                      <Pressable
+                        onPress={() => setReactPickerCommentId((cur) => (cur === cm.id ? null : cm.id))}
+                        style={[styles.cmReactBtn, cm.user_reaction ? { backgroundColor: palette.violetSoft } : null]}
+                      >
+                        {cm.user_reaction ? (
+                          <ReactionBadge type={cm.user_reaction as ReactionKey} size={16} />
+                        ) : (
+                          <ThumbsUp size={13} color={palette.muted} />
+                        )}
+                        {Number(cm.reactions_count || 0) > 0 && (
+                          <Text style={{ color: cm.user_reaction ? palette.violet : palette.muted, fontWeight: '700', fontSize: 12 }}>
+                            {cm.reactions_count}
+                          </Text>
+                        )}
+                      </Pressable>
+
+                      <Pressable
+                        onPress={() => {
+                          setReplyTarget({ parentId: cm.id, displayName: cm.display_name });
+                          inputRef.current?.focus();
+                        }}
+                        style={styles.cmReactBtn}
+                      >
+                        <Reply size={13} color={palette.violet} />
+                        <Text style={{ color: palette.violet, fontWeight: '700', fontSize: 12 }}>Balas</Text>
+                      </Pressable>
+                    </View>
+
+                    {reactPickerCommentId === cm.id && (
+                      <View style={[styles.cmReactPicker, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                        {REACTION_LIST.map((r) => (
+                          <Pressable
+                            key={r.key}
+                            onPress={() => reactComment(cm.id, r.key)}
+                            style={[styles.cmReactPickItem, cm.user_reaction === r.key && { backgroundColor: palette.violetSoft }]}
+                          >
+                            <ReactionBadge type={r.key} size={26} />
+                          </Pressable>
+                        ))}
+                      </View>
+                    )}
                   </View>
                 </View>
 
@@ -326,13 +396,48 @@ export default function PostDetailScreen() {
                                 <Image source={{ uri: repMediaUrl }} style={styles.replyImg} resizeMode="cover" />
                               </Pressable>
                             ) : null}
-                            <Pressable
-                              onPress={() => setReplyTarget({ parentId: cm.id, displayName: rep.display_name })}
-                              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}
-                            >
-                              <Reply size={12} color={palette.muted} />
-                              <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 11 }}>Balas</Text>
-                            </Pressable>
+                            <View style={styles.cmActionRow}>
+                              <Pressable
+                                onPress={() => setReactPickerCommentId((cur) => (cur === rep.id ? null : rep.id))}
+                                style={[styles.cmReactBtn, rep.user_reaction ? { backgroundColor: palette.violetSoft } : null]}
+                              >
+                                {rep.user_reaction ? (
+                                  <ReactionBadge type={rep.user_reaction as ReactionKey} size={14} />
+                                ) : (
+                                  <ThumbsUp size={12} color={palette.muted} />
+                                )}
+                                {Number(rep.reactions_count || 0) > 0 && (
+                                  <Text style={{ color: rep.user_reaction ? palette.violet : palette.muted, fontWeight: '700', fontSize: 11 }}>
+                                    {rep.reactions_count}
+                                  </Text>
+                                )}
+                              </Pressable>
+
+                              <Pressable
+                                onPress={() => {
+                                  setReplyTarget({ parentId: cm.id, displayName: rep.display_name });
+                                  inputRef.current?.focus();
+                                }}
+                                style={styles.cmReactBtn}
+                              >
+                                <Reply size={12} color={palette.muted} />
+                                <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 11 }}>Balas</Text>
+                              </Pressable>
+                            </View>
+
+                            {reactPickerCommentId === rep.id && (
+                              <View style={[styles.cmReactPicker, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                                {REACTION_LIST.map((r) => (
+                                  <Pressable
+                                    key={r.key}
+                                    onPress={() => reactComment(rep.id, r.key)}
+                                    style={[styles.cmReactPickItem, rep.user_reaction === r.key && { backgroundColor: palette.violetSoft }]}
+                                  >
+                                    <ReactionBadge type={r.key} size={24} />
+                                  </Pressable>
+                                ))}
+                              </View>
+                            )}
                           </View>
                         </View>
                       );
@@ -412,6 +517,10 @@ export default function PostDetailScreen() {
 
 const styles = StyleSheet.create({
   commentCard: { padding: 12, borderRadius: Radius.md, borderWidth: 1, marginBottom: 8 },
+  cmActionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  cmReactBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
+  cmReactPicker: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 999, borderWidth: 1, alignSelf: 'flex-start' },
+  cmReactPickItem: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   commentImg: { width: 210, height: 160, borderRadius: 12, backgroundColor: '#191C28' },
   replyImg: { width: 180, height: 140, borderRadius: 10, backgroundColor: '#191C28' },
   repliesWrap: { marginLeft: 26, marginTop: 6, paddingLeft: 10, borderLeftWidth: 2 },
