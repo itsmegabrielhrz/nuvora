@@ -16,6 +16,7 @@ interface AppState {
   theme: ThemePreference;
   locale: Locale;
   showShimeji: boolean;
+  shimejiCount: number;
   showEmojiEffects: boolean;
   showNameEffects: boolean;
   emojiBurst: EmojiBurstEvent | null;
@@ -45,6 +46,7 @@ interface AppState {
   setTheme: (theme: ThemePreference) => void;
   setLocale: (locale: Locale) => void;
   setShowShimeji: (v: boolean) => void;
+  setShimejiCount: (n: number) => void;
   setShowEmojiEffects: (v: boolean) => void;
   setShowNameEffects: (v: boolean) => void;
 }
@@ -54,12 +56,19 @@ function boolPref(val: number | boolean | undefined, fallback = true): boolean {
   return Number(val) !== 0 && val !== false;
 }
 
+function clampShimejiCount(val: number | undefined | null, fallback = 1): number {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.max(1, Math.min(5, Math.round(n)));
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
   hydrated: false,
   user: null,
   theme: 'system',
   locale: 'en',
   showShimeji: true,
+  shimejiCount: 1,
   showEmojiEffects: true,
   showNameEffects: true,
   emojiBurst: null,
@@ -84,6 +93,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         theme: (cached.theme as ThemePreference) || 'system',
         locale: cached.locale || 'en',
         showShimeji: boolPref(cached.show_shimeji, true),
+        shimejiCount: clampShimejiCount(cached.shimeji_count, 1),
         showEmojiEffects: boolPref(cached.show_emoji_effects, true),
         showNameEffects: boolPref(cached.show_name_effects, true),
       });
@@ -102,6 +112,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         theme: (res.user.theme as ThemePreference) || 'system',
         locale: res.user.locale || 'en',
         showShimeji: boolPref(res.user.show_shimeji, true),
+        shimejiCount: clampShimejiCount(res.user.shimeji_count, 1),
         showEmojiEffects: boolPref(res.user.show_emoji_effects, true),
         showNameEffects: boolPref(res.user.show_name_effects, true),
         unreadNotifs: res.unread_notifs || 0,
@@ -135,6 +146,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       theme: (res.user.theme as ThemePreference) || get().theme,
       locale: res.user.locale || get().locale,
       showShimeji: boolPref(res.user.show_shimeji, true),
+      shimejiCount: clampShimejiCount(res.user.shimeji_count, 1),
       showEmojiEffects: boolPref(res.user.show_emoji_effects, true),
       showNameEffects: boolPref(res.user.show_name_effects, true),
     });
@@ -156,6 +168,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       theme: (res.user.theme as ThemePreference) || get().theme,
       locale: res.user.locale || get().locale,
       showShimeji: boolPref(res.user.show_shimeji, true),
+      shimejiCount: clampShimejiCount(res.user.shimeji_count, 1),
       showEmojiEffects: boolPref(res.user.show_emoji_effects, true),
       showNameEffects: boolPref(res.user.show_name_effects, true),
     });
@@ -198,6 +211,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       unreadNotifs: res.unread_notifs || 0,
       unreadMessages: res.unread_messages || 0,
       showShimeji: boolPref(res.user.show_shimeji, get().showShimeji),
+      shimejiCount: clampShimejiCount(res.user.shimeji_count, get().shimejiCount),
       showEmojiEffects: boolPref(res.user.show_emoji_effects, get().showEmojiEffects),
       showNameEffects: boolPref(res.user.show_name_effects, get().showNameEffects),
     });
@@ -215,6 +229,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setTheme: (theme) => set({ theme }),
   setLocale: (locale) => set({ locale }),
   setShowShimeji: (showShimeji) => set({ showShimeji }),
+  setShimejiCount: (n) => set({ shimejiCount: clampShimejiCount(n, 1) }),
   setShowEmojiEffects: (showEmojiEffects) => set({ showEmojiEffects }),
   setShowNameEffects: (showNameEffects) => set({ showNameEffects }),
 }));

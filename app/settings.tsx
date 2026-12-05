@@ -13,11 +13,13 @@ export default function SettingsScreen() {
     theme,
     locale,
     showShimeji,
+    shimejiCount,
     showEmojiEffects,
     showNameEffects,
     setTheme,
     setLocale,
     setShowShimeji,
+    setShimejiCount,
     setShowEmojiEffects,
     setShowNameEffects,
     logout,
@@ -146,8 +148,8 @@ export default function SettingsScreen() {
 
         <View style={styles.toggleRow}>
           <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>Shimeji Interaktif</Text>
-            <Text style={{ color: palette.muted, fontSize: 12 }}>Karakter bergerak, bisa disentuh &amp; dipindahkan di layar</Text>
+            <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>Multi-Shimeji Interaktif</Text>
+            <Text style={{ color: palette.muted, fontSize: 12 }}>Berjalan, memanjat pinggir layar, disentuh &amp; digeser</Text>
           </View>
           <Switch
             value={showShimeji}
@@ -158,6 +160,41 @@ export default function SettingsScreen() {
             trackColor={{ true: palette.violet }}
           />
         </View>
+
+        {showShimeji && (
+          <View style={{ paddingBottom: 12 }}>
+            <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '700', marginBottom: 8 }}>
+              Jumlah Shimeji di Layar ({shimejiCount} Karakter)
+            </Text>
+            <View style={styles.row}>
+              {[1, 2, 3, 4, 5].map((n) => {
+                const active = shimejiCount === n;
+                return (
+                  <Pressable
+                    key={n}
+                    onPress={() => {
+                      setShimejiCount(n);
+                      savePrefs({ shimeji_count: n });
+                    }}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? palette.violetSoft : palette.elevated,
+                        borderColor: active ? palette.violet : palette.border,
+                        minWidth: 48,
+                        alignItems: 'center',
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: active ? palette.violet : palette.text, fontWeight: '800', fontSize: 13 }}>
+                      {n}x
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
 
         <View style={[styles.toggleRow, { borderTopWidth: 1, borderTopColor: palette.border }]}>
           <View style={{ flex: 1, paddingRight: 10 }}>

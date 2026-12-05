@@ -27,6 +27,7 @@ export interface UserProfile {
   theme?: 'system' | 'dark' | 'light' | 'cyber' | 'cartoon' | 'cartoon_dark' | 'winter' | 'neko' | 'kuromi' | 'cinnamoroll' | 'pikachu' | 'hatsune';
   profile_visibility?: 'public' | 'friends' | 'private';
   show_shimeji?: number | boolean;
+  shimeji_count?: number;
   show_emoji_effects?: number | boolean;
   show_name_effects?: number | boolean;
 }

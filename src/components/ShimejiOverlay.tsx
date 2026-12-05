@@ -3,13 +3,14 @@ import { Animated, Dimensions, Image, PanResponder, StyleSheet, Text, View } fro
 import Svg, { Circle, Ellipse, Line, Path, Polygon, Rect } from 'react-native-svg';
 import { getSiteOrigin } from '@/api/client';
 import { useAppStore } from '@/store/useAppStore';
-import { SHIMEJI_THEMES, ThemePreference, useNuvoraTheme } from '@/theme/tokens';
+import { SHIMEJI_THEMES, ThemePalette, ThemePreference, useNuvoraTheme } from '@/theme/tokens';
 
-const PET_SIZE = 74;
+const PET_SIZE = 72;
 
 const KUROMI_SEQ: Record<string, string[]> = {
   stand: ['0000'],
   walk: ['0001', '0003', '0005', '0007', '0009'],
+  climb: ['0041', '0045', '0049'],
   bounce: ['0097', '0100', '0103', '0106'],
   drag: ['0118', '0121', '0124'],
   fall: ['0117'],
@@ -17,8 +18,8 @@ const KUROMI_SEQ: Record<string, string[]> = {
 };
 
 const QUOTES: Record<string, string[]> = {
-  kuromi: ['Baku! 💜', 'Hehe~ 🖤', 'Kuromi mode!', 'Geser aku yuk!'],
-  neko: ['Meow~ 🐾', 'Purr~', 'Main yuk!'],
+  kuromi: ['Baku! 💜', 'Hehe~ 🖤', 'Kuromi Squad!', 'Geser aku yuk!', 'Manjat yuk!'],
+  neko: ['Meow~ 🐾', 'Purr~', 'Main bareng yuk!'],
   cinnamoroll: ['Fluffy~ ☁️', 'Terbang yuk!'],
   pikachu: ['Pika Pika! ⚡', 'Chu~ ✨'],
   hatsune: ['39! ♪', 'Miku-Miku! 💎'],
@@ -121,69 +122,47 @@ function MascotVector({ theme }: { theme: ThemePreference }) {
   );
 }
 
-export function ShimejiOverlay() {
-  const { user, theme, showShimeji, showEmojiEffects, emojiBurst } = useAppStore();
-  const palette = useNuvoraTheme(theme);
-
+function ShimejiBuddy({
+  index,
+  total,
+  theme,
+  palette,
+}: {
+  index: number;
+  total: number;
+  theme: ThemePreference;
+  palette: ThemePalette;
+}) {
   const dims = Dimensions.get('window');
   const floorY = Math.max(120, dims.height - 146);
+  const usableW = Math.max(80, dims.width - PET_SIZE - 16);
+  const startX = Math.round(8 + (usableW * (index + 0.5)) / Math.max(1, total));
+  const baseSpeed = 2.0 + (index % 3) * 0.55;
 
-  const posX = useRef(Math.max(16, dims.width - PET_SIZE - 18));
+  const posX = useRef(startX);
   const posY = useRef(floorY);
-  const velX = useRef(-2.4);
-  const modeRef = useRef<'walk' | 'idle' | 'bounce' | 'drag' | 'fall'>('walk');
+  const velX = useRef(index % 2 === 0 ? -baseSpeed : baseSpeed);
+  const modeRef = useRef<'walk' | 'idle' | 'bounce' | 'drag' | 'fall' | 'climb'>('walk');
+  const wallSideRef = useRef<'left' | 'right'>('left');
+  const climbTicksRef = useRef(0);
   const dragOrigin = useRef({ x: 0, y: 0 });
   const movedRef = useRef(false);
 
   const animPos = useRef(new Animated.ValueXY({ x: posX.current, y: posY.current })).current;
-  const [facingRight, setFacingRight] = useState(false);
+  const [facingRight, setFacingRight] = useState(velX.current > 0);
   const [kuromiFrame, setKuromiFrame] = useState('0000');
   const [speech, setSpeech] = useState<string | null>(null);
   const [bobY, setBobY] = useState(0);
 
-  // Floating Emoji Burst state
-  const [burstItems, setBurstItems] = useState<Array<{ id: number; symbol: string; left: number }>>([]);
-  const burstAnim = useRef(new Animated.Value(0)).current;
-
   useEffect(() => {
-    if (!showEmojiEffects || !emojiBurst) return;
-    const baseLeft = dims.width * 0.25;
-    const items = Array.from({ length: 5 }).map((_, i) => ({
-      id: emojiBurst.id + i,
-      symbol: emojiBurst.symbol,
-      left: baseLeft + i * (dims.width * 0.12),
-    }));
-    setBurstItems(items);
-    burstAnim.setValue(0);
-    Animated.timing(burstAnim, {
-      toValue: 1,
-      duration: 950,
-      useNativeDriver: true,
-    }).start(() => setBurstItems([]));
-  }, [emojiBurst, showEmojiEffects, burstAnim, dims.width]);
-
-  const activeShimeji = Boolean(user && showShimeji && SHIMEJI_THEMES.includes(theme));
-
-  // Preload Kuromi frames when Kuromi theme is active
-  useEffect(() => {
-    if (!activeShimeji || theme !== 'kuromi') return;
-    const origin = getSiteOrigin();
-    Object.values(KUROMI_SEQ)
-      .flat()
-      .forEach((f) => {
-        Image.prefetch(`${origin}/assets/shimeji/kuromi/${f}.webp`).catch(() => {});
-      });
-  }, [activeShimeji, theme]);
-
-  useEffect(() => {
-    if (!activeShimeji) return;
-    let tick = 0;
-    let frameIdx = 0;
+    let tick = index * 11;
+    let frameIdx = index * 2;
 
     const id = setInterval(() => {
       tick++;
-      const w = Dimensions.get('window').width;
-      const curFloor = Math.max(120, Dimensions.get('window').height - 146);
+      const win = Dimensions.get('window');
+      const w = win.width;
+      const curFloor = Math.max(120, win.height - 146);
       const m = modeRef.current;
 
       if (m === 'fall') {
@@ -195,16 +174,40 @@ export function ShimejiOverlay() {
             if (modeRef.current === 'bounce') modeRef.current = 'walk';
           }, 700);
         }
+      } else if (m === 'climb') {
+        posY.current = Math.max(82, posY.current - 5);
+        climbTicksRef.current += 1;
+        animPos.setValue({ x: posX.current, y: posY.current });
+        setBobY(tick % 2 === 0 ? -3 : 0);
+        if (posY.current <= 94 || climbTicksRef.current > 30) {
+          modeRef.current = 'fall';
+          velX.current = wallSideRef.current === 'left' ? Math.abs(velX.current) : -Math.abs(velX.current);
+          setFacingRight(velX.current > 0);
+        }
       } else if (m === 'walk') {
         posX.current += velX.current;
         if (posX.current <= 8) {
           posX.current = 8;
-          velX.current = Math.abs(velX.current);
-          setFacingRight(true);
+          if (Math.random() < 0.32) {
+            modeRef.current = 'climb';
+            wallSideRef.current = 'left';
+            climbTicksRef.current = 0;
+            setFacingRight(false);
+          } else {
+            velX.current = Math.abs(velX.current);
+            setFacingRight(true);
+          }
         } else if (posX.current >= w - PET_SIZE - 8) {
           posX.current = w - PET_SIZE - 8;
-          velX.current = -Math.abs(velX.current);
-          setFacingRight(false);
+          if (Math.random() < 0.32) {
+            modeRef.current = 'climb';
+            wallSideRef.current = 'right';
+            climbTicksRef.current = 0;
+            setFacingRight(true);
+          } else {
+            velX.current = -Math.abs(velX.current);
+            setFacingRight(false);
+          }
         }
         animPos.setValue({ x: posX.current, y: posY.current });
         setBobY(tick % 2 === 0 ? -4 : 0);
@@ -232,7 +235,7 @@ export function ShimejiOverlay() {
     }, 140);
 
     return () => clearInterval(id);
-  }, [activeShimeji, theme, animPos]);
+  }, [index, theme, animPos]);
 
   const panResponder = useRef(
     PanResponder.create({
@@ -270,6 +273,81 @@ export function ShimejiOverlay() {
   const kuromiUrl = `${getSiteOrigin()}/assets/shimeji/kuromi/${kuromiFrame}.webp`;
 
   return (
+    <Animated.View
+      {...panResponder.panHandlers}
+      style={[
+        styles.petWrap,
+        {
+          transform: [
+            { translateX: animPos.x },
+            { translateY: animPos.y },
+          ],
+        },
+      ]}
+    >
+      {speech && (
+        <View style={[styles.speechBubble, { backgroundColor: palette.surface, borderColor: palette.violet }]}>
+          <Text style={{ color: palette.text, fontSize: 11, fontWeight: '800' }}>{speech}</Text>
+        </View>
+      )}
+      <View
+        style={{
+          width: PET_SIZE,
+          height: PET_SIZE,
+          transform: [{ translateY: bobY }, { scaleX: facingRight ? -1 : 1 }],
+        }}
+      >
+        {theme === 'kuromi' ? (
+          <Image source={{ uri: kuromiUrl }} style={{ width: PET_SIZE, height: PET_SIZE }} resizeMode="contain" />
+        ) : (
+          <MascotVector theme={theme} />
+        )}
+      </View>
+    </Animated.View>
+  );
+}
+
+export function ShimejiOverlay() {
+  const { user, theme, showShimeji, shimejiCount, showEmojiEffects, emojiBurst } = useAppStore();
+  const palette = useNuvoraTheme(theme);
+  const dims = Dimensions.get('window');
+
+  // Floating Emoji Burst state
+  const [burstItems, setBurstItems] = useState<Array<{ id: number; symbol: string; left: number }>>([]);
+  const burstAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!showEmojiEffects || !emojiBurst) return;
+    const baseLeft = dims.width * 0.25;
+    const items = Array.from({ length: 5 }).map((_, i) => ({
+      id: emojiBurst.id + i,
+      symbol: emojiBurst.symbol,
+      left: baseLeft + i * (dims.width * 0.12),
+    }));
+    setBurstItems(items);
+    burstAnim.setValue(0);
+    Animated.timing(burstAnim, {
+      toValue: 1,
+      duration: 950,
+      useNativeDriver: true,
+    }).start(() => setBurstItems([]));
+  }, [emojiBurst, showEmojiEffects, burstAnim, dims.width]);
+
+  const activeShimeji = Boolean(user && showShimeji && SHIMEJI_THEMES.includes(theme));
+  const count = Math.max(1, Math.min(5, shimejiCount || 1));
+
+  // Preload Kuromi frames once when Kuromi theme is active
+  useEffect(() => {
+    if (!activeShimeji || theme !== 'kuromi') return;
+    const origin = getSiteOrigin();
+    Object.values(KUROMI_SEQ)
+      .flat()
+      .forEach((f) => {
+        Image.prefetch(`${origin}/assets/shimeji/kuromi/${f}.webp`).catch(() => {});
+      });
+  }, [activeShimeji, theme]);
+
+  return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       {/* Floating Emoji Burst Particles */}
       {showEmojiEffects && burstItems.length > 0 && (
@@ -295,40 +373,11 @@ export function ShimejiOverlay() {
         </View>
       )}
 
-      {/* Interactive Draggable Shimeji Buddy */}
-      {activeShimeji && (
-        <Animated.View
-          {...panResponder.panHandlers}
-          style={[
-            styles.petWrap,
-            {
-              transform: [
-                { translateX: animPos.x },
-                { translateY: animPos.y },
-              ],
-            },
-          ]}
-        >
-          {speech && (
-            <View style={[styles.speechBubble, { backgroundColor: palette.surface, borderColor: palette.violet }]}>
-              <Text style={{ color: palette.text, fontSize: 11, fontWeight: '800' }}>{speech}</Text>
-            </View>
-          )}
-          <View
-            style={{
-              width: PET_SIZE,
-              height: PET_SIZE,
-              transform: [{ translateY: bobY }, { scaleX: facingRight ? -1 : 1 }],
-            }}
-          >
-            {theme === 'kuromi' ? (
-              <Image source={{ uri: kuromiUrl }} style={{ width: PET_SIZE, height: PET_SIZE }} resizeMode="contain" />
-            ) : (
-              <MascotVector theme={theme} />
-            )}
-          </View>
-        </Animated.View>
-      )}
+      {/* Interactive Draggable Multi-Shimeji Buddies (1..5) */}
+      {activeShimeji &&
+        Array.from({ length: count }).map((_, idx) => (
+          <ShimejiBuddy key={`${theme}-${idx}`} index={idx} total={count} theme={theme} palette={palette} />
+        ))}
     </View>
   );
 }
