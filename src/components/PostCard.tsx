@@ -25,7 +25,7 @@ import { Avatar } from '@/components/Avatar';
 import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/ReactionBadge';
 import { StyledName } from '@/components/StyledName';
 import { useAppStore } from '@/store/useAppStore';
-import { Radius, ThemePalette } from '@/theme/tokens';
+import { Elevation, Radius, ThemePalette } from '@/theme/tokens';
 import { PostItem, PostPoll } from '@/types/models';
 
 interface PostCardProps {
@@ -264,7 +264,7 @@ const PostCardInner = function PostCard({
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+    <View style={[styles.card, palette.mode === 'light' && Elevation.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <View style={styles.headerRow}>
         <Pressable
           onPress={() => (onOpenProfile ? onOpenProfile(post.username) : onOpen(post.id))}
@@ -301,7 +301,10 @@ const PostCardInner = function PostCard({
 
         <Pressable
           onPress={() => setMenuOpen(true)}
-          style={styles.editIconBtn}
+          android_ripple={{ color: palette.ripple, borderless: true, radius: 22 }}
+          hitSlop={4}
+          style={({ pressed }) => [styles.editIconBtn, { opacity: pressed ? 0.7 : 1 }]}
+          accessibilityRole="button"
           accessibilityLabel="Post options"
         >
           <MoreHorizontal size={20} color={palette.muted} />
@@ -414,7 +417,13 @@ const PostCardInner = function PostCard({
         <Pressable
           onPress={() => setPickerOpen((v) => !v)}
           onLongPress={() => setPickerOpen(true)}
-          style={[styles.actionBtn, Boolean(activeObj) && { backgroundColor: palette.violetSoft }]}
+          android_ripple={{ color: palette.ripple }}
+          style={({ pressed }) => [
+            styles.actionBtn,
+            Boolean(activeObj) && { backgroundColor: palette.violetSoft },
+            { opacity: pressed ? 0.8 : 1 },
+          ]}
+          accessibilityRole="button"
           accessibilityLabel="React to post"
         >
           {activeObj ? (
@@ -428,24 +437,38 @@ const PostCardInner = function PostCard({
         </Pressable>
 
         <View style={styles.reactRow}>
-          <Pressable onPress={() => onOpen(post.id)} style={styles.actionBtn} accessibilityLabel="Comments">
-            <MessageCircle size={17} color={palette.muted} />
+          <Pressable
+            onPress={() => onOpen(post.id)}
+            android_ripple={{ color: palette.ripple }}
+            style={({ pressed }) => [styles.actionBtn, { opacity: pressed ? 0.8 : 1 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Comments"
+          >
+            <MessageCircle size={18} color={palette.muted} />
             <Text style={[styles.count, { color: palette.muted }]}>{post.comments_count}</Text>
           </Pressable>
           <Pressable
             onPress={() => onRepost && onRepost(post.id)}
-            style={styles.actionBtn}
+            android_ripple={{ color: palette.ripple }}
+            style={({ pressed }) => [styles.actionBtn, { opacity: pressed ? 0.8 : 1 }]}
+            accessibilityRole="button"
             accessibilityLabel="Share"
           >
-            <Repeat2 size={17} color={palette.muted} />
+            <Repeat2 size={18} color={palette.muted} />
             <Text style={[styles.count, { color: palette.muted }]}>{post.reposts_count}</Text>
           </Pressable>
           <Pressable
             onPress={() => onBookmark(post.id)}
-            style={[styles.actionBtn, Boolean(post.is_bookmarked) && { backgroundColor: palette.violetSoft }]}
+            android_ripple={{ color: palette.ripple }}
+            style={({ pressed }) => [
+              styles.actionBtn,
+              Boolean(post.is_bookmarked) && { backgroundColor: palette.violetSoft },
+              { opacity: pressed ? 0.8 : 1 },
+            ]}
+            accessibilityRole="button"
             accessibilityLabel="Bookmark"
           >
-            <Bookmark size={17} color={post.is_bookmarked ? palette.violet : palette.muted} />
+            <Bookmark size={18} color={post.is_bookmarked ? palette.violet : palette.muted} />
           </Pressable>
         </View>
       </View>
@@ -652,16 +675,16 @@ const PostCardInner = function PostCard({
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: Radius.lg, borderWidth: 1, padding: 16, marginBottom: 16 },
+  card: { borderRadius: 18, borderWidth: 1, padding: 16, marginBottom: 14 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
   headerText: { flex: 1 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   displayName: { fontWeight: '700', fontSize: 16 },
-  pinBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
+  pinBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   meta: { fontSize: 12, marginTop: 2 },
-  editIconBtn: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.sm },
-  content: { fontSize: 16, lineHeight: 24, marginTop: 12 },
+  editIconBtn: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21 },
+  content: { fontSize: 15.5, lineHeight: 23, marginTop: 12 },
   pollBox: { marginTop: 12, padding: 12, borderRadius: Radius.md, borderWidth: 1 },
   pollOpt: {
     position: 'relative',
@@ -707,13 +730,14 @@ const styles = StyleSheet.create({
   actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    minHeight: 36,
+    gap: 6,
+    minHeight: 40,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: Radius.sm,
+    borderRadius: Radius.pill,
+    overflow: 'hidden',
   },
-  count: { fontSize: 12, fontWeight: '600' },
+  count: { fontSize: 13, fontWeight: '700' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'flex-end', padding: 12 },
   optionSheet: { borderRadius: 20, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 8 },
   optRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingHorizontal: 8, paddingVertical: 12 },

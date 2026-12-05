@@ -17,7 +17,7 @@ import {
 import { useRouter } from 'expo-router';
 import { ResizeMode, Video } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
-import { Image as ImageIcon, Plus, Send, Trash2, X } from 'lucide-react-native';
+import { Image as ImageIcon, Plus, Send, Sparkles, Trash2, X } from 'lucide-react-native';
 import { apiRequest, getCachedApiResponse, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
@@ -25,7 +25,7 @@ import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/Reaction
 import { SwipeTabView } from '@/components/SwipeTabView';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
-import { Radius, useNuvoraTheme } from '@/theme/tokens';
+import { Elevation, Radius, useNuvoraTheme } from '@/theme/tokens';
 import { PostItem, StoryItem } from '@/types/models';
 
 interface SelectedMedia {
@@ -44,7 +44,7 @@ export default function HomeFeedScreen() {
   const userId = user?.id ?? null;
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
-  const listRef = useRef<FlatList>(null);
+  const listRef = useRef<FlatList<PostItem>>(null);
   const lastRefreshTickRef = useRef(homeRefreshTick);
   const lastStoryTickRef = useRef(openStoryTick);
 
@@ -375,11 +375,11 @@ export default function HomeFeedScreen() {
   return (
     <SwipeTabView currentIndex={0}>
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
-      <FlatList
+      <FlatList<PostItem>
         ref={listRef}
         data={posts}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
+        keyExtractor={(item: PostItem) => item.id}
+        contentContainerStyle={{ padding: 14, paddingBottom: 108 }}
         initialNumToRender={5}
         maxToRenderPerBatch={5}
         windowSize={5}
@@ -398,7 +398,7 @@ export default function HomeFeedScreen() {
         ListHeaderComponent={
           <View>
             <View style={styles.topRow}>
-              <View style={styles.tabsRow}>
+              <View style={[styles.segmentedBar, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                 {(['for_you', 'friends'] as const).map((key) => {
                   const active = tab === key;
                   const label = key === 'for_you' ? t(locale, 'forYou') : t(locale, 'friends');
@@ -406,12 +406,18 @@ export default function HomeFeedScreen() {
                     <Pressable
                       key={key}
                       onPress={() => setTab(key)}
-                      style={[
-                        styles.pill,
-                        { backgroundColor: active ? palette.violetSoft : palette.surface, borderColor: active ? palette.violet : palette.border },
+                      android_ripple={{ color: palette.ripple }}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                      style={({ pressed }) => [
+                        styles.segmentBtn,
+                        active && { backgroundColor: palette.violetSoft },
+                        { opacity: pressed ? 0.85 : 1 },
                       ]}
                     >
-                      <Text style={{ color: active ? palette.violet : palette.muted, fontWeight: '700', fontSize: 13 }}>{label}</Text>
+                      <Text style={{ color: active ? palette.violet : palette.muted, fontWeight: active ? '800' : '600', fontSize: 13 }}>
+                        {label}
+                      </Text>
                     </Pressable>
                   );
                 })}
@@ -424,13 +430,27 @@ export default function HomeFeedScreen() {
                   setContent(`${dailyPrompt.tag} `);
                   setComposerOpen(true);
                 }}
-                style={[styles.quickCompose, { backgroundColor: palette.surface, borderColor: palette.mint, borderLeftWidth: 4 }]}
+                android_ripple={{ color: palette.ripple }}
+                style={({ pressed }) => [
+                  styles.sparkCard,
+                  palette.mode === 'light' && Elevation.card,
+                  { backgroundColor: palette.surface, borderColor: palette.border, opacity: pressed ? 0.9 : 1 },
+                ]}
               >
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: palette.mint, fontSize: 11, fontWeight: '800' }}>DAILY SPARK · {dailyPrompt.date}</Text>
-                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14, marginTop: 2 }}>{dailyPrompt.prompt}</Text>
+                <View style={[styles.sparkIconBox, { backgroundColor: palette.mintSoft }]}>
+                  <Sparkles size={18} color={palette.mint} />
                 </View>
-                <Text style={{ color: palette.violet, fontWeight: '800', fontSize: 12 }}>Jawab</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: palette.mint, fontSize: 11, fontWeight: '800', letterSpacing: 0.4 }}>
+                    DAILY SPARK · {dailyPrompt.date}
+                  </Text>
+                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14, marginTop: 2, lineHeight: 20 }}>
+                    {dailyPrompt.prompt}
+                  </Text>
+                </View>
+                <View style={[styles.sparkCta, { backgroundColor: palette.violetSoft }]}>
+                  <Text style={{ color: palette.violet, fontWeight: '800', fontSize: 12 }}>Jawab</Text>
+                </View>
               </Pressable>
             )}
 
@@ -475,11 +495,24 @@ export default function HomeFeedScreen() {
             {/* Quick Composer Trigger Bar */}
             <Pressable
               onPress={() => setComposerOpen(true)}
-              style={[styles.quickCompose, { backgroundColor: palette.surface, borderColor: palette.border }]}
+              android_ripple={{ color: palette.ripple }}
+              accessibilityRole="button"
+              accessibilityLabel={t(locale, 'composePlaceholder')}
+              style={({ pressed }) => [
+                styles.quickCompose,
+                palette.mode === 'light' && Elevation.card,
+                { backgroundColor: palette.surface, borderColor: palette.border, opacity: pressed ? 0.9 : 1 },
+              ]}
             >
-              <Avatar uri={user.avatar_url} name={user.display_name} size={36} />
-              <Text style={{ color: palette.muted, flex: 1, fontSize: 14 }}>{t(locale, 'composePlaceholder')}</Text>
-              <ImageIcon size={20} color={palette.mint} />
+              <Avatar uri={user.avatar_url} name={user.display_name} size={38} />
+              <View style={[styles.composeFakeInput, { backgroundColor: palette.elevated }]}>
+                <Text style={{ color: palette.muted, fontSize: 14 }} numberOfLines={1}>
+                  {t(locale, 'composePlaceholder')}
+                </Text>
+              </View>
+              <View style={[styles.composeMediaChip, { backgroundColor: palette.mintSoft }]}>
+                <ImageIcon size={19} color={palette.mint} />
+              </View>
             </Pressable>
           </View>
         }
@@ -708,10 +741,10 @@ export default function HomeFeedScreen() {
 
             {/* Quick Story Reactions */}
             {activeStory && (
-              <View style={{ flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginTop: 14, backgroundColor: '#242838', borderRadius: 99, paddingVertical: 8, paddingHorizontal: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, backgroundColor: '#242838', borderRadius: 99, paddingVertical: 8, paddingHorizontal: 10 }}>
                 {REACTION_LIST.map(({ key }) => (
-                  <Pressable key={key} onPress={() => reactToStory(activeStory.id, key)}>
-                    <ReactionBadge type={key as ReactionKey} size={32} />
+                  <Pressable key={key} onPress={() => reactToStory(activeStory.id, key)} hitSlop={4} accessibilityLabel={`React ${key}`}>
+                    <ReactionBadge type={key as ReactionKey} size={28} />
                   </Pressable>
                 ))}
               </View>
@@ -741,6 +774,20 @@ export default function HomeFeedScreen() {
           </View>
         </View>
       </Modal>
+      {/* Material 3 Primary Compose FAB */}
+      <Pressable
+        onPress={() => setComposerOpen(true)}
+        android_ripple={{ color: 'rgba(255,255,255,0.25)' }}
+        accessibilityRole="button"
+        accessibilityLabel="Buat postingan baru"
+        style={({ pressed }) => [
+          styles.fab,
+          Elevation.fab,
+          { backgroundColor: palette.violet, opacity: pressed ? 0.88 : 1 },
+        ]}
+      >
+        <Plus size={25} color="#FFFFFF" strokeWidth={2.5} />
+      </Pressable>
     </View>
     </SwipeTabView>
   );
@@ -748,16 +795,24 @@ export default function HomeFeedScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  topRow: { marginBottom: 14 },
+  segmentedBar: { flexDirection: 'row', padding: 4, borderRadius: Radius.pill, borderWidth: 1, gap: 4 },
+  segmentBtn: { flex: 1, minHeight: 40, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   tabsRow: { flexDirection: 'row', gap: 8 },
   pill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.sm, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  storiesRow: { marginBottom: 16 },
-  storyItem: { width: 76, alignItems: 'center', marginRight: 12 },
-  storyRing: { padding: 4, borderRadius: 999, borderWidth: 2, marginBottom: 4 },
+  sparkCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, borderWidth: 1, marginBottom: 14, overflow: 'hidden' },
+  sparkIconBox: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  sparkCta: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.pill },
+  storiesRow: { marginBottom: 14 },
+  storyItem: { width: 76, alignItems: 'center', marginRight: 10 },
+  storyRing: { padding: 3, borderRadius: 999, borderWidth: 2, marginBottom: 5 },
   addStoryCircle: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   storyName: { fontSize: 12, fontWeight: '600' },
-  quickCompose: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: Radius.lg, borderWidth: 1, marginBottom: 16 },
+  quickCompose: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 18, borderWidth: 1, marginBottom: 14, overflow: 'hidden' },
+  composeFakeInput: { flex: 1, minHeight: 40, borderRadius: Radius.pill, paddingHorizontal: 14, justifyContent: 'center' },
+  composeMediaChip: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  fab: { position: 'absolute', right: 18, bottom: 20, width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   emptyBox: { padding: 32, borderRadius: Radius.lg, borderWidth: 1, borderStyle: 'dashed', marginTop: 12 },
   fbModal: { flex: 1, paddingTop: 44 },
   fbHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1 },

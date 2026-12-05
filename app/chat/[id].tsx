@@ -17,7 +17,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Audio, ResizeMode, Video } from 'expo-av';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  Archive,
+  Bell,
+  BellOff,
   FileText,
   Image as ImageIcon,
   Info,
@@ -45,6 +49,7 @@ export default function ChatDetailScreen() {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const { user, theme, refreshMe, setPickerActive } = useAppStore();
   const palette = useNuvoraTheme(theme);
+  const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -68,7 +73,7 @@ export default function ChatDetailScreen() {
   const [playingId, setPlayingId] = useState<string | null>(null);
   const soundRef = useRef<Audio.Sound | null>(null);
 
-  const listRef = useRef<FlatList>(null);
+  const listRef = useRef<FlatList<ChatMessage>>(null);
   const lastTypingSent = useRef(0);
 
   const loadMessages = useCallback(async () => {
@@ -454,34 +459,69 @@ export default function ChatDetailScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 74}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 8, backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.border }}>
-        <Text style={{ color: typingNames.length > 0 ? palette.mint : palette.muted, fontSize: 12, fontWeight: '600', flex: 1 }} numberOfLines={1}>
-          {typingNames.length > 0 ? `${typingNames.join(', ')} sedang mengetik...` : 'NUVORA Messenger'}
-        </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Pressable onPress={openChatInfo} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, backgroundColor: palette.violetSoft }}>
-            <Info size={13} color={palette.violet} />
-            <Text style={{ color: palette.violet, fontSize: 11, fontWeight: '700' }}>Tema &amp; Info</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.border }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: typingNames.length > 0 ? palette.mint : palette.success }} />
+          <Text style={{ color: typingNames.length > 0 ? palette.mint : palette.muted, fontSize: 12, fontWeight: '600', flex: 1 }} numberOfLines={1}>
+            {typingNames.length > 0 ? `${typingNames.join(', ')} sedang mengetik...` : 'NUVORA Messenger'}
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pressable
+            onPress={openChatInfo}
+            android_ripple={{ color: palette.violetSoft }}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel="Tema dan info percakapan"
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+              paddingHorizontal: 12,
+              minHeight: 36,
+              borderRadius: 99,
+              backgroundColor: palette.violetSoft,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Info size={14} color={palette.violet} />
+            <Text style={{ color: palette.violet, fontSize: 12, fontWeight: '700' }}>Tema &amp; Info</Text>
           </Pressable>
-          <Pressable onPress={deleteWholeChat} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, backgroundColor: palette.dangerSoft }}>
-            <Trash2 size={13} color={palette.danger} />
-            <Text style={{ color: palette.danger, fontSize: 11, fontWeight: '700' }}>Hapus</Text>
+          <Pressable
+            onPress={deleteWholeChat}
+            android_ripple={{ color: palette.dangerSoft }}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel="Hapus percakapan"
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+              paddingHorizontal: 12,
+              minHeight: 36,
+              borderRadius: 99,
+              backgroundColor: palette.dangerSoft,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Trash2 size={14} color={palette.danger} />
+            <Text style={{ color: palette.danger, fontSize: 12, fontWeight: '700' }}>Hapus</Text>
           </Pressable>
         </View>
       </View>
 
-      <FlatList
+      <FlatList<ChatMessage>
         ref={listRef}
         data={reversedMessages}
         inverted
-        keyExtractor={(m) => m.id}
-        contentContainerStyle={{ padding: 14 }}
+        keyExtractor={(m: ChatMessage) => m.id}
+        contentContainerStyle={{ padding: 14, paddingBottom: 16 }}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={16}
         maxToRenderPerBatch={12}
         windowSize={7}
         removeClippedSubviews={Platform.OS === 'android'}
-        renderItem={({ item }) => {
+        renderItem={({ item }: { item: ChatMessage }) => {
           const mine = item.sender_id === user?.id;
           const isDel = Boolean(item.is_deleted);
           const isSt = !isDel && item.attachment_type === 'sticker';
@@ -497,8 +537,8 @@ export default function ChatDetailScreen() {
                 isSt
                   ? { alignSelf: mine ? 'flex-end' : 'flex-start', backgroundColor: 'transparent', padding: 4 }
                   : mine
-                    ? { alignSelf: 'flex-end', backgroundColor: myBg }
-                    : { alignSelf: 'flex-start', backgroundColor: otherBg, borderColor: palette.border, borderWidth: 1 },
+                    ? { alignSelf: 'flex-end', backgroundColor: myBg, borderBottomRightRadius: 6 }
+                    : { alignSelf: 'flex-start', backgroundColor: otherBg, borderColor: palette.border, borderWidth: 1, borderBottomLeftRadius: 6 },
                 isDel && { opacity: 0.65 },
               ]}
             >
@@ -612,16 +652,17 @@ export default function ChatDetailScreen() {
               {/* Reactions Pills */}
               {!isDel && item.reactions && item.reactions.length > 0 && (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
-                  {item.reactions.map((rx) => (
+                  {item.reactions.map((rx: { emoji: string; count: number; mine: boolean }) => (
                     <Pressable
                       key={rx.emoji}
                       onPress={() => reactToMsg(item.id, rx.emoji)}
+                      hitSlop={4}
                       style={{
                         flexDirection: 'row',
                         alignItems: 'center',
                         gap: 3,
-                        paddingHorizontal: 7,
-                        paddingVertical: 2,
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
                         borderRadius: 99,
                         backgroundColor: rx.mine ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.22)',
                       }}
@@ -676,10 +717,10 @@ export default function ChatDetailScreen() {
           </View>
           <FlatList
             horizontal
-            data={stickerPacks.flatMap((p) => p.stickers || [])}
-            keyExtractor={(s) => s.id}
+            data={stickerPacks.flatMap((p: any) => p.stickers || [])}
+            keyExtractor={(s: any) => String(s.id)}
             showsHorizontalScrollIndicator={false}
-            renderItem={({ item: st }) => (
+            renderItem={({ item: st }: { item: any }) => (
               <Pressable
                 onPress={() => sendSticker(st.id, String(st.asset_url || ''))}
                 style={{ width: 68, height: 68, marginRight: 8, borderRadius: 12, backgroundColor: palette.elevated, alignItems: 'center', justifyContent: 'center' }}
@@ -697,28 +738,58 @@ export default function ChatDetailScreen() {
 
       {/* Voice Note Recording Bar OR Standard Input Bar */}
       {recording ? (
-        <View style={[styles.bar, { backgroundColor: palette.surface, borderTopColor: palette.danger }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+        <View style={[styles.bar, { backgroundColor: palette.surface, borderTopColor: palette.danger, paddingBottom: Math.max(10, insets.bottom) }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minHeight: 42 }}>
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: palette.danger }} />
             <Text style={{ color: palette.danger, fontWeight: '800' }}>Merekam Voice Note... {formatTimer(recSeconds)}</Text>
           </View>
-          <Pressable onPress={() => stopVoiceRecord(false)} style={[styles.iconBtn, { backgroundColor: palette.elevated }]}>
-            <X size={18} color={palette.muted} />
+          <Pressable
+            onPress={() => stopVoiceRecord(false)}
+            android_ripple={{ color: palette.border, borderless: true }}
+            accessibilityRole="button"
+            accessibilityLabel="Batalkan rekaman"
+            style={[styles.iconBtn, { backgroundColor: palette.elevated }]}
+          >
+            <X size={19} color={palette.muted} />
           </Pressable>
-          <Pressable onPress={() => stopVoiceRecord(true)} style={[styles.iconBtn, { backgroundColor: palette.violet }]}>
+          <Pressable
+            onPress={() => stopVoiceRecord(true)}
+            android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: true }}
+            accessibilityRole="button"
+            accessibilityLabel="Kirim voice note"
+            style={[styles.iconBtn, { backgroundColor: palette.violet }]}
+          >
             <Square size={15} color="#FFF" fill="#FFF" />
           </Pressable>
         </View>
       ) : (
-        <View style={[styles.bar, { backgroundColor: palette.surface, borderTopColor: palette.border }]}>
-          <Pressable onPress={toggleStickerPicker} style={[styles.iconBtn, { backgroundColor: stickerOpen ? palette.violetSoft : palette.elevated }]}>
-            <Smile size={17} color={stickerOpen ? palette.violet : palette.text} />
+        <View style={[styles.bar, { backgroundColor: palette.surface, borderTopColor: palette.border, paddingBottom: Math.max(10, insets.bottom) }]}>
+          <Pressable
+            onPress={toggleStickerPicker}
+            android_ripple={{ color: palette.violetSoft, borderless: true }}
+            accessibilityRole="button"
+            accessibilityLabel="Stiker"
+            style={[styles.iconBtn, { backgroundColor: stickerOpen ? palette.violetSoft : palette.elevated }]}
+          >
+            <Smile size={19} color={stickerOpen ? palette.violet : palette.text} />
           </Pressable>
-          <Pressable onPress={sendMedia} style={[styles.iconBtn, { backgroundColor: palette.elevated }]}>
-            <ImageIcon size={17} color={palette.text} />
+          <Pressable
+            onPress={sendMedia}
+            android_ripple={{ color: palette.violetSoft, borderless: true }}
+            accessibilityRole="button"
+            accessibilityLabel="Kirim foto atau video"
+            style={[styles.iconBtn, { backgroundColor: palette.elevated }]}
+          >
+            <ImageIcon size={19} color={palette.text} />
           </Pressable>
-          <Pressable onPress={sendFile} style={[styles.iconBtn, { backgroundColor: palette.elevated }]}>
-            <Paperclip size={17} color={palette.text} />
+          <Pressable
+            onPress={sendFile}
+            android_ripple={{ color: palette.violetSoft, borderless: true }}
+            accessibilityRole="button"
+            accessibilityLabel="Lampirkan berkas"
+            style={[styles.iconBtn, { backgroundColor: palette.elevated }]}
+          >
+            <Paperclip size={19} color={palette.text} />
           </Pressable>
           <TextInput
             value={body}
@@ -727,15 +798,27 @@ export default function ChatDetailScreen() {
             blurOnSubmit={false}
             placeholder={editingMsg ? 'Edit pesan...' : 'Tulis pesan...'}
             placeholderTextColor={palette.muted}
-            style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, maxHeight: 110, textAlignVertical: 'top' }]}
+            style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border, maxHeight: 110, textAlignVertical: 'top' }]}
           />
           {body.trim().length > 0 || editingMsg ? (
-            <Pressable onPress={sendTextOrEdit} style={[styles.iconBtn, { backgroundColor: palette.violet }]}>
-              <Send size={17} color="#FFF" />
+            <Pressable
+              onPress={sendTextOrEdit}
+              android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: true }}
+              accessibilityRole="button"
+              accessibilityLabel="Kirim pesan"
+              style={[styles.iconBtn, { backgroundColor: palette.violet }]}
+            >
+              <Send size={18} color="#FFF" />
             </Pressable>
           ) : (
-            <Pressable onPress={startVoiceRecord} style={[styles.iconBtn, { backgroundColor: palette.violet }]}>
-              <Mic size={17} color="#FFF" />
+            <Pressable
+              onPress={startVoiceRecord}
+              android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: true }}
+              accessibilityRole="button"
+              accessibilityLabel="Rekam voice note"
+              style={[styles.iconBtn, { backgroundColor: palette.violet }]}
+            >
+              <Mic size={19} color="#FFF" />
             </Pressable>
           )}
         </View>
@@ -753,19 +836,34 @@ export default function ChatDetailScreen() {
             </View>
 
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
-              <Pressable onPress={() => toggleConvFlag('pin')} style={{ flex: 1, paddingVertical: 9, borderRadius: 12, backgroundColor: palette.elevated, alignItems: 'center' }}>
+              <Pressable
+                onPress={() => toggleConvFlag('pin')}
+                android_ripple={{ color: palette.violetSoft }}
+                style={{ flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 12, backgroundColor: palette.elevated, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              >
+                <Pin size={15} color={details?.my_member?.is_pinned ? palette.violet : palette.text} />
                 <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
-                  {details?.my_member?.is_pinned ? '📌 Lepas Pin' : '📌 Sematkan'}
+                  {details?.my_member?.is_pinned ? 'Lepas Pin' : 'Sematkan'}
                 </Text>
               </Pressable>
-              <Pressable onPress={() => toggleConvFlag('mute')} style={{ flex: 1, paddingVertical: 9, borderRadius: 12, backgroundColor: palette.elevated, alignItems: 'center' }}>
+              <Pressable
+                onPress={() => toggleConvFlag('mute')}
+                android_ripple={{ color: palette.violetSoft }}
+                style={{ flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 12, backgroundColor: palette.elevated, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              >
+                {details?.my_member?.is_muted ? <Bell size={15} color={palette.text} /> : <BellOff size={15} color={palette.text} />}
                 <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
-                  {details?.my_member?.is_muted ? '🔔 Bunyikan' : '🔕 Bisukan'}
+                  {details?.my_member?.is_muted ? 'Bunyikan' : 'Bisukan'}
                 </Text>
               </Pressable>
-              <Pressable onPress={() => toggleConvFlag('archive')} style={{ flex: 1, paddingVertical: 9, borderRadius: 12, backgroundColor: palette.elevated, alignItems: 'center' }}>
+              <Pressable
+                onPress={() => toggleConvFlag('archive')}
+                android_ripple={{ color: palette.violetSoft }}
+                style={{ flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 12, backgroundColor: palette.elevated, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              >
+                <Archive size={15} color={palette.text} />
                 <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
-                  {details?.my_member?.is_archived ? '📂 Keluarkan' : '📦 Arsipkan'}
+                  {details?.my_member?.is_archived ? 'Keluarkan' : 'Arsipkan'}
                 </Text>
               </Pressable>
             </View>
@@ -833,14 +931,14 @@ export default function ChatDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  bubble: { maxWidth: '82%', padding: 12, borderRadius: 16, marginBottom: 10 },
-  replyQuote: { padding: 7, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.2)', borderLeftWidth: 3, borderLeftColor: '#48D9C1', marginBottom: 6 },
-  voicePlayer: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.24)', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, marginBottom: 6 },
-  fileChip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.24)', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10, marginBottom: 6 },
-  ctxBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderLeftWidth: 3, borderLeftColor: '#8067EB' },
-  bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, borderTopWidth: 1 },
-  input: { flex: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: 15, maxHeight: 110 },
-  iconBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  bubble: { maxWidth: '82%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, marginBottom: 10 },
+  replyQuote: { padding: 8, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.22)', marginBottom: 6 },
+  voicePlayer: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.24)', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, marginBottom: 6 },
+  fileChip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.24)', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, marginBottom: 6 },
+  ctxBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1 },
+  bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingTop: 8, borderTopWidth: 1 },
+  input: { flex: 1, borderRadius: 22, borderWidth: 1, paddingHorizontal: 15, paddingVertical: 10, fontSize: 15, minHeight: 44, maxHeight: 110 },
+  iconBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   lightbox: { flex: 1, backgroundColor: 'rgba(4,6,12,0.95)', alignItems: 'center', justifyContent: 'center' },
-  lightboxClose: { position: 'absolute', top: 48, right: 20, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
+  lightboxClose: { position: 'absolute', top: 48, right: 20, width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
 });

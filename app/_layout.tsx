@@ -152,10 +152,11 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <View style={{ flex: 1, backgroundColor: palette.bg }}>
-        <StatusBar style={palette.mode === 'dark' ? 'light' : 'dark'} />
+        <StatusBar style={palette.mode === 'dark' ? 'light' : 'dark'} backgroundColor={palette.surface} />
         <Stack
           screenOptions={{
             headerStyle: { backgroundColor: palette.surface },
+            headerTitleStyle: { fontWeight: '800', fontSize: 18 },
             headerTintColor: palette.text,
             headerShadowVisible: false,
             contentStyle: { backgroundColor: palette.bg },

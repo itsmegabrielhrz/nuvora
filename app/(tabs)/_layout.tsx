@@ -1,11 +1,32 @@
 import React, { useCallback } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, Film, Home, Menu, MessageCircle, Radio, Users } from 'lucide-react-native';
 import { Avatar } from '@/components/Avatar';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
 import { useNuvoraTheme } from '@/theme/tokens';
+
+function formatBadge(n: number): string {
+  return n > 99 ? '99+' : String(n);
+}
+
+function NavIcon({
+  focused,
+  pillBg,
+  children,
+}: {
+  focused: boolean;
+  pillBg: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={[styles.navPill, focused && { backgroundColor: pillBg }]}>
+      {children}
+    </View>
+  );
+}
 
 // Memoized external header component so Tabs never unmount/remount header or Avatar on tab switch or badge poll
 const HeaderActions = React.memo(function HeaderActions() {
@@ -19,45 +40,60 @@ const HeaderActions = React.memo(function HeaderActions() {
   const router = useRouter();
 
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: 12 }}>
+    <View style={styles.headerActions}>
       <Pressable
         onPress={() => router.push('/live')}
-        style={{ position: 'relative', padding: 5 }}
+        android_ripple={{ color: palette.ripple, borderless: true, radius: 22 }}
+        hitSlop={4}
+        style={({ pressed }) => [styles.headerBtn, { opacity: pressed ? 0.72 : 1 }]}
+        accessibilityRole="button"
         accessibilityLabel="Live Studio"
       >
-        <Radio size={21} color={palette.danger} />
+        <Radio size={21} color={palette.danger} strokeWidth={2.1} />
       </Pressable>
       <Pressable
         onPress={() => router.navigate('/(tabs)/alerts')}
-        style={{ position: 'relative', padding: 5 }}
+        android_ripple={{ color: palette.ripple, borderless: true, radius: 22 }}
+        hitSlop={4}
+        style={({ pressed }) => [styles.headerBtn, { opacity: pressed ? 0.72 : 1 }]}
+        accessibilityRole="button"
         accessibilityLabel="Notifications"
       >
-        <Bell size={21} color={palette.text} />
+        <Bell size={21} color={palette.text} strokeWidth={2} />
         {unreadNotifs > 0 && (
-          <View style={{ position: 'absolute', top: 0, right: 0, backgroundColor: palette.violet, borderRadius: 9, minWidth: 16, height: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-            <Text style={{ color: '#FFF', fontSize: 10, fontWeight: '800' }}>{unreadNotifs}</Text>
+          <View style={[styles.badge, { backgroundColor: palette.violet, borderColor: palette.surface }]}>
+            <Text style={styles.badgeTextLight}>{formatBadge(unreadNotifs)}</Text>
           </View>
         )}
       </Pressable>
       <Pressable
         onPress={() => router.navigate('/(tabs)/messages')}
-        style={{ position: 'relative', padding: 5 }}
+        android_ripple={{ color: palette.ripple, borderless: true, radius: 22 }}
+        hitSlop={4}
+        style={({ pressed }) => [styles.headerBtn, { opacity: pressed ? 0.72 : 1 }]}
+        accessibilityRole="button"
         accessibilityLabel="Messages"
       >
-        <MessageCircle size={21} color={palette.text} />
+        <MessageCircle size={21} color={palette.text} strokeWidth={2} />
         {unreadMessages > 0 && (
-          <View style={{ position: 'absolute', top: 0, right: 0, backgroundColor: palette.mint, borderRadius: 9, minWidth: 16, height: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-            <Text style={{ color: '#11131B', fontSize: 10, fontWeight: '800' }}>{unreadMessages}</Text>
+          <View style={[styles.badge, { backgroundColor: palette.mint, borderColor: palette.surface }]}>
+            <Text style={styles.badgeTextDark}>{formatBadge(unreadMessages)}</Text>
           </View>
         )}
       </Pressable>
       {hasUser && (
         <Pressable
           onPress={() => router.navigate('/(tabs)/profile')}
-          style={{ marginLeft: 2, borderRadius: 99, borderWidth: 1.5, borderColor: palette.violet, padding: 1 }}
+          android_ripple={{ color: palette.ripple, borderless: true, radius: 22 }}
+          hitSlop={4}
+          style={({ pressed }) => [
+            styles.avatarBtn,
+            { borderColor: palette.violet, opacity: pressed ? 0.8 : 1 },
+          ]}
+          accessibilityRole="button"
           accessibilityLabel="My Profile"
         >
-          <Avatar uri={avatarUrl} name={displayName} size={28} />
+          <Avatar uri={avatarUrl} name={displayName} size={30} />
         </Pressable>
       )}
     </View>
@@ -69,8 +105,10 @@ export default function TabsLayout() {
   const locale = useAppStore((s) => s.locale);
   const triggerHomeRefresh = useAppStore((s) => s.triggerHomeRefresh);
   const palette = useNuvoraTheme(theme);
+  const insets = useSafeAreaInsets();
 
   const renderHeaderRight = useCallback(() => <HeaderActions />, []);
+  const bottomPad = Math.max(8, insets.bottom);
 
   return (
     <Tabs
@@ -78,16 +116,32 @@ export default function TabsLayout() {
         lazy: true,
         freezeOnBlur: true,
         animation: 'none',
-        headerStyle: { backgroundColor: palette.surface },
+        headerStyle: {
+          backgroundColor: palette.surface,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: palette.border,
+        },
+        headerTitleStyle: {
+          fontWeight: '800',
+          fontSize: 19,
+          letterSpacing: 0.4,
+        },
         headerTintColor: palette.text,
         headerShadowVisible: false,
         headerRight: renderHeaderRight,
         tabBarStyle: {
           backgroundColor: palette.surface,
           borderTopColor: palette.border,
-          height: 60,
-          paddingBottom: 6,
-          paddingTop: 6,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          height: (Platform.OS === 'android' ? 66 : 62) + bottomPad,
+          paddingBottom: bottomPad,
+          paddingTop: 8,
+          elevation: 8,
+        },
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '700',
+          marginTop: 2,
         },
         tabBarActiveTintColor: palette.violet,
         tabBarInactiveTintColor: palette.muted,
@@ -107,7 +161,12 @@ export default function TabsLayout() {
         options={{
           title: t(locale, 'home'),
           headerTitle: 'NUVORA',
-          tabBarIcon: ({ color, size }) => <Home color={color} size={size} />,
+          headerTitleStyle: { fontWeight: '900', fontSize: 20, letterSpacing: 1.2 },
+          tabBarIcon: ({ color, focused }) => (
+            <NavIcon focused={focused} pillBg={palette.violetSoft}>
+              <Home color={color} size={21} strokeWidth={focused ? 2.4 : 1.9} />
+            </NavIcon>
+          ),
         }}
       />
       <Tabs.Screen
@@ -115,7 +174,11 @@ export default function TabsLayout() {
         options={{
           title: t(locale, 'reels'),
           headerShown: false,
-          tabBarIcon: ({ color, size }) => <Film color={color} size={size} />,
+          tabBarIcon: ({ color, focused }) => (
+            <NavIcon focused={focused} pillBg={palette.violetSoft}>
+              <Film color={color} size={21} strokeWidth={focused ? 2.4 : 1.9} />
+            </NavIcon>
+          ),
         }}
       />
       <Tabs.Screen
@@ -123,7 +186,11 @@ export default function TabsLayout() {
         options={{
           title: t(locale, 'friends'),
           headerTitle: t(locale, 'friends'),
-          tabBarIcon: ({ color, size }) => <Users color={color} size={size} />,
+          tabBarIcon: ({ color, focused }) => (
+            <NavIcon focused={focused} pillBg={palette.violetSoft}>
+              <Users color={color} size={21} strokeWidth={focused ? 2.4 : 1.9} />
+            </NavIcon>
+          ),
         }}
       />
       <Tabs.Screen
@@ -131,7 +198,11 @@ export default function TabsLayout() {
         options={{
           title: 'Menu',
           headerTitle: 'Menu',
-          tabBarIcon: ({ color, size }) => <Menu color={color} size={size} />,
+          tabBarIcon: ({ color, focused }) => (
+            <NavIcon focused={focused} pillBg={palette.violetSoft}>
+              <Menu color={color} size={21} strokeWidth={focused ? 2.4 : 1.9} />
+            </NavIcon>
+          ),
         }}
       />
 
@@ -144,3 +215,45 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: 10 },
+  headerBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  avatarBtn: {
+    marginLeft: 4,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badge: {
+    position: 'absolute',
+    top: 3,
+    right: 2,
+    borderRadius: 9,
+    minWidth: 17,
+    height: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+  },
+  badgeTextLight: { color: '#FFF', fontSize: 9, fontWeight: '800' },
+  badgeTextDark: { color: '#0B0C10', fontSize: 9, fontWeight: '800' },
+  navPill: {
+    width: 56,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

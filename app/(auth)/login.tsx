@@ -14,11 +14,11 @@ import { Link } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import * as Google from 'expo-auth-session/providers/google';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Globe, Sparkles } from 'lucide-react-native';
+import { Eye, EyeOff, Globe, Sparkles } from 'lucide-react-native';
 import { apiRequest, getApiBaseUrl } from '@/api/client';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
-import { Radius, useNuvoraTheme } from '@/theme/tokens';
+import { Elevation, Radius, useNuvoraTheme } from '@/theme/tokens';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -28,6 +28,8 @@ export default function LoginScreen() {
 
   const [identity, setIdentity] = useState('');
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleCfg, setGoogleCfg] = useState({ web: '', android: '', ios: '' });
 
@@ -53,15 +55,16 @@ export default function LoginScreen() {
   }, [response, loginWithGoogle]);
 
   const handleSubmit = async () => {
+    setFormError(null);
     if (!identity.trim() || !password) {
-      Alert.alert('Missing fields', 'Enter your email/username and password.');
+      setFormError('Masukkan email atau username beserta kata sandi Anda.');
       return;
     }
     setLoading(true);
     try {
       await login(identity.trim(), password);
     } catch (err: any) {
-      Alert.alert('Sign In Failed', err?.message || 'Please check your credentials.');
+      setFormError(err?.message || 'Gagal masuk. Periksa kembali kredensial Anda.');
     } finally {
       setLoading(false);
     }
@@ -89,32 +92,55 @@ export default function LoginScreen() {
           <Text style={[styles.subtitle, { color: palette.muted }]}>{t(locale, 'tagline')}</Text>
         </View>
 
-        <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <Text style={[styles.label, { color: palette.text }]}>Email or Username</Text>
+        <View style={[styles.card, palette.mode === 'light' && Elevation.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          {formError && (
+            <View style={[styles.errorBanner, { backgroundColor: palette.dangerSoft, borderColor: palette.danger }]} accessibilityRole="alert">
+              <Text style={{ color: palette.danger, fontSize: 13, fontWeight: '600' }}>{formError}</Text>
+            </View>
+          )}
+
+          <Text style={[styles.label, { color: palette.text }]}>Email atau Username</Text>
           <TextInput
             value={identity}
-            onChangeText={setIdentity}
+            onChangeText={(v) => { setIdentity(v); if (formError) setFormError(null); }}
             autoCapitalize="none"
             autoCorrect={false}
+            autoComplete="username"
+            textContentType="username"
             placeholder="you@mierunai.dev"
             placeholderTextColor={palette.muted}
             style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
           />
 
-          <Text style={[styles.label, { color: palette.text, marginTop: 14 }]}>Password</Text>
-          <TextInput
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            placeholder="Enter your password"
-            placeholderTextColor={palette.muted}
-            style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
-          />
+          <Text style={[styles.label, { color: palette.text, marginTop: 14 }]}>Kata Sandi</Text>
+          <View style={[styles.pwWrap, { backgroundColor: palette.elevated, borderColor: palette.border }]}>
+            <TextInput
+              value={password}
+              onChangeText={(v) => { setPassword(v); if (formError) setFormError(null); }}
+              secureTextEntry={!showPw}
+              autoComplete="current-password"
+              textContentType="password"
+              placeholder="Masukkan kata sandi"
+              placeholderTextColor={palette.muted}
+              style={[styles.pwInput, { color: palette.text }]}
+            />
+            <Pressable
+              onPress={() => setShowPw((v) => !v)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={showPw ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+              style={styles.pwToggle}
+            >
+              {showPw ? <EyeOff size={19} color={palette.muted} /> : <Eye size={19} color={palette.muted} />}
+            </Pressable>
+          </View>
 
           <Pressable
             onPress={handleSubmit}
             disabled={loading}
-            style={[styles.primaryBtn, { backgroundColor: palette.violet, opacity: loading ? 0.7 : 1 }]}
+            android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.primaryBtn, { backgroundColor: palette.violet, opacity: loading ? 0.7 : pressed ? 0.88 : 1 }]}
           >
             {loading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.primaryBtnText}>{t(locale, 'signIn')}</Text>}
           </Pressable>
@@ -122,16 +148,18 @@ export default function LoginScreen() {
           <Pressable
             onPress={handleGooglePress}
             disabled={loading || !request}
-            style={[styles.googleBtn, { backgroundColor: palette.elevated, borderColor: palette.border }]}
+            android_ripple={{ color: palette.ripple }}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.googleBtn, { backgroundColor: palette.elevated, borderColor: palette.border, opacity: pressed ? 0.85 : 1 }]}
           >
             <Globe size={18} color={palette.text} />
             <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>Continue with Google</Text>
           </Pressable>
 
           <View style={styles.footerRow}>
-            <Text style={{ color: palette.muted }}>New to NUVORA? </Text>
+            <Text style={{ color: palette.muted }}>Baru di NUVORA? </Text>
             <Link href="/(auth)/register" asChild>
-              <Pressable>
+              <Pressable hitSlop={8}>
                 <Text style={{ color: palette.mint, fontWeight: '700' }}>{t(locale, 'createAccount')}</Text>
               </Pressable>
             </Link>
@@ -151,20 +179,25 @@ const styles = StyleSheet.create({
   logoBox: { width: 58, height: 58, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   title: { fontSize: 28, fontWeight: '800', letterSpacing: 1.5 },
   subtitle: { fontSize: 14, marginTop: 4 },
-  card: { borderRadius: Radius.lg, borderWidth: 1, padding: 20 },
-  label: { fontSize: 13, fontWeight: '600', marginBottom: 6 },
-  input: { borderRadius: Radius.md, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
-  primaryBtn: { marginTop: 20, borderRadius: Radius.pill, paddingVertical: 14, alignItems: 'center' },
-  primaryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+  card: { borderRadius: 20, borderWidth: 1, padding: 20 },
+  errorBanner: { padding: 12, borderRadius: Radius.md, borderWidth: 1, marginBottom: 14 },
+  label: { fontSize: 13, fontWeight: '700', marginBottom: 6 },
+  input: { minHeight: 48, borderRadius: Radius.md, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
+  pwWrap: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderRadius: Radius.md, borderWidth: 1, paddingLeft: 14, paddingRight: 4 },
+  pwInput: { flex: 1, fontSize: 15, paddingVertical: 12 },
+  pwToggle: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  primaryBtn: { marginTop: 20, minHeight: 50, borderRadius: Radius.pill, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+  primaryBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
   googleBtn: {
     marginTop: 12,
+    minHeight: 48,
     borderRadius: Radius.pill,
     borderWidth: 1,
-    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    overflow: 'hidden',
   },
   footerRow: { flexDirection: 'row', justifyContent: 'center', marginTop: 18 },
   serverHint: { textAlign: 'center', fontSize: 11, marginTop: 18 },

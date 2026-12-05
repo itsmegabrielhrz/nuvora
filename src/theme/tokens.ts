@@ -18,22 +18,22 @@ export const PAID_THEMES: ThemePreference[] = ['kuromi', 'cinnamoroll', 'pikachu
 export const SHIMEJI_THEMES: ThemePreference[] = ['kuromi', 'neko', 'cinnamoroll', 'pikachu', 'hatsune', 'winter', 'cartoon', 'cartoon_dark', 'cyber'];
 
 export const BrandColors = {
-  midnight: '#0A0A0A',
-  surfaceDark: '#141416',
-  surfaceDarkElevated: '#1E1E22',
+  midnight: '#0B0C10',
+  surfaceDark: '#14161D',
+  surfaceDarkElevated: '#1E212C',
   violet: '#5B5BD6',
-  violetDark: '#7C7CE8',
+  violetDark: '#8282F0',
   violetSoft: 'rgba(91, 91, 214, 0.14)',
   mint: '#0F9D8A',
   mintDark: '#38C9B5',
   mintSoft: 'rgba(15, 157, 138, 0.14)',
-  lightBg: '#FAFAFA',
+  lightBg: '#F4F5F8',
   lightSurface: '#FFFFFF',
-  lightElevated: '#F2F2F4',
-  textDark: '#101010',
-  textLight: '#F3F5F7',
-  mutedDark: '#8E8E98',
-  mutedLight: '#68686E',
+  lightElevated: '#ECEEF3',
+  textDark: '#111318',
+  textLight: '#F3F5F8',
+  mutedDark: '#9498A8',
+  mutedLight: '#5E6270',
   danger: '#DC2626',
   dangerSoft: 'rgba(220, 38, 38, 0.12)',
   success: '#16A34A',
@@ -71,6 +71,7 @@ export interface ThemePalette {
   text: string;
   muted: string;
   border: string;
+  ripple: string;
   violet: string;
   violetSoft: string;
   mint: string;
@@ -80,7 +81,9 @@ export interface ThemePalette {
   success: string;
 }
 
-export function resolvePalette(pref: ThemePreference, systemScheme: 'dark' | 'light' | null | undefined): ThemePalette {
+type RawPalette = Omit<ThemePalette, 'ripple'>;
+
+function resolveBasePalette(pref: ThemePreference, systemScheme: 'dark' | 'light' | null | undefined): RawPalette {
   if (pref === 'cyber') {
     return {
       themeKey: 'cyber',
@@ -300,10 +303,35 @@ export function resolvePalette(pref: ThemePreference, systemScheme: 'dark' | 'li
   };
 }
 
+export function resolvePalette(pref: ThemePreference, systemScheme: 'dark' | 'light' | null | undefined): ThemePalette {
+  const base = resolveBasePalette(pref, systemScheme);
+  return {
+    ...base,
+    ripple: base.mode === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(17, 19, 24, 0.08)',
+  };
+}
+
 export function useNuvoraTheme(pref: ThemePreference): ThemePalette {
   const sys = useColorScheme();
   return resolvePalette(pref, sys);
 }
+
+export const Elevation = {
+  card: {
+    elevation: 1,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+  },
+  fab: {
+    elevation: 6,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.24,
+    shadowRadius: 10,
+  },
+} as const;
 
 export const Spacing = {
   xs: 4,
