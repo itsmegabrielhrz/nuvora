@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Crown, Download, Lock } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
@@ -22,6 +22,7 @@ export default function SettingsScreen() {
     setShimejiCount,
     setShowEmojiEffects,
     setShowNameEffects,
+    refreshMe,
     logout,
   } = useAppStore();
   const palette = useNuvoraTheme(theme);
@@ -30,6 +31,10 @@ export default function SettingsScreen() {
   const [vis, setVis] = useState<'public' | 'friends' | 'private'>(user?.profile_visibility || 'public');
   const [dlPct, setDlPct] = useState<number>(0);
   const [checkingUpd, setCheckingUpd] = useState(false);
+  const [verifyCode, setVerifyCode] = useState('');
+  const [sendingCode, setSendingCode] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
+  const [confirmingCode, setConfirmingCode] = useState(false);
 
   const isPrem = Boolean(
     user?.admin_role ||
@@ -69,6 +74,33 @@ export default function SettingsScreen() {
       await checkAppUpdate(true, (pct) => setDlPct(pct));
     } finally {
       setCheckingUpd(false);
+    }
+  };
+
+  const handleSendVerifyEmail = async () => {
+    if (sendingCode) return;
+    setSendingCode(true);
+    try {
+      await apiRequest('/email-verify/send', { method: 'POST' });
+      setCodeSent(true);
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Tidak dapat mengirim kode verifikasi.');
+    } finally {
+      setSendingCode(false);
+    }
+  };
+
+  const handleConfirmVerifyEmail = async () => {
+    if (confirmingCode || verifyCode.trim().length < 6) return;
+    setConfirmingCode(true);
+    try {
+      await apiRequest('/email-verify/confirm', { method: 'POST', body: { code: verifyCode.trim() } });
+      setVerifyCode('');
+      await refreshMe().catch(() => {});
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Kode verifikasi salah atau kedaluwarsa.');
+    } finally {
+      setConfirmingCode(false);
     }
   };
 
@@ -225,6 +257,69 @@ export default function SettingsScreen() {
             trackColor={{ true: palette.violet }}
           />
         </View>
+      </View>
+
+      {/* Email Verification */}
+      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: cardBorderW }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: user?.email_verified_at ? 0 : 10 }}>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={[styles.title, { color: palette.text, marginBottom: 2 }]}>Verifikasi Email</Text>
+            <Text style={{ color: palette.muted, fontSize: 12 }} numberOfLines={1}>{user?.email || ''}</Text>
+          </View>
+          {user?.email_verified_at ? (
+            <View style={{ backgroundColor: palette.mintSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}>
+              <Text style={{ color: palette.mint, fontWeight: '800', fontSize: 11 }}>Terverifikasi</Text>
+            </View>
+          ) : (
+            <Pressable
+              onPress={handleSendVerifyEmail}
+              disabled={sendingCode}
+              style={[styles.chip, { backgroundColor: palette.violetSoft, borderColor: palette.violet, opacity: sendingCode ? 0.6 : 1 }]}
+            >
+              <Text style={{ color: palette.violet, fontWeight: '800', fontSize: 12 }}>
+                {sendingCode ? 'Mengirim...' : codeSent ? 'Terkirim' : 'Kirim Kode'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+        {!user?.email_verified_at && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <TextInput
+              value={verifyCode}
+              onChangeText={setVerifyCode}
+              keyboardType="number-pad"
+              maxLength={6}
+              placeholder="Kode 6 digit"
+              placeholderTextColor={palette.muted}
+              style={{
+                flex: 1,
+                backgroundColor: palette.elevated,
+                color: palette.text,
+                borderColor: palette.border,
+                borderWidth: 1,
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 9,
+                fontSize: 14,
+              }}
+            />
+            <Pressable
+              onPress={handleConfirmVerifyEmail}
+              disabled={confirmingCode || verifyCode.trim().length < 6}
+              style={{
+                backgroundColor: palette.violet,
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                borderRadius: 12,
+                opacity: confirmingCode || verifyCode.trim().length < 6 ? 0.5 : 1,
+              }}
+            >
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>
+                {confirmingCode ? '...' : 'Verifikasi'}
+              </Text>
+            </Pressable>
+          </View>
+        )}
       </View>
 
       {/* Language & Privacy */}

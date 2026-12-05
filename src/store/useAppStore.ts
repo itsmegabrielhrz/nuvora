@@ -34,6 +34,9 @@ interface AppState {
     display_name: string;
     password: string;
     date_of_birth: string;
+    dob_day?: number;
+    dob_month?: number;
+    dob_year?: number;
   }) => Promise<void>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;

@@ -25,25 +25,45 @@ export default function RegisterScreen() {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [dob, setDob] = useState('2000-01-15');
+  const [dobDay, setDobDay] = useState('15');
+  const [dobMonth, setDobMonth] = useState('01');
+  const [dobYear, setDobYear] = useState('2004');
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async () => {
-    if (!username.trim() || !email.trim() || password.length < 8) {
-      Alert.alert('Invalid Form', 'Enter username, valid email, and password (min 8 characters).');
+    if (loading) return;
+    const cleanEmail = email.replace(/\s+/g, '').toLowerCase();
+    const cleanUser = username.trim();
+    if (!cleanUser || !cleanEmail || password.length < 8) {
+      Alert.alert('Form Belum Lengkap', 'Isi username, email valid, dan kata sandi minimal 8 karakter.');
       return;
     }
+
+    const d = parseInt(dobDay.replace(/\D+/g, ''), 10);
+    const m = parseInt(dobMonth.replace(/\D+/g, ''), 10);
+    const y = parseInt(dobYear.replace(/\D+/g, ''), 10);
+    const maxY = new Date().getFullYear();
+    if (!d || !m || !y || d < 1 || d > 31 || m < 1 || m > 12 || y < 1900 || y > maxY) {
+      Alert.alert('Tanggal Lahir Tidak Valid', 'Masukkan Tanggal (1-31), Bulan (1-12), dan Tahun (4 digit, mis. 2004).');
+      return;
+    }
+
+    const dobIso = `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
     setLoading(true);
     try {
       await register({
-        username: username.trim(),
-        display_name: displayName.trim() || username.trim(),
-        email: email.trim(),
+        username: cleanUser,
+        display_name: displayName.trim() || cleanUser,
+        email: cleanEmail,
         password,
-        date_of_birth: dob.trim() || '2000-01-01',
+        date_of_birth: dobIso,
+        dob_day: d,
+        dob_month: m,
+        dob_year: y,
       });
     } catch (err: any) {
-      Alert.alert('Registration Failed', err?.message || 'Unable to create account.');
+      Alert.alert('Registrasi Gagal', err?.message || 'Tidak dapat membuat akun.');
     } finally {
       setLoading(false);
     }
@@ -58,10 +78,9 @@ export default function RegisterScreen() {
 
           <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             {[
-              { label: 'Username', val: username, set: setUsername, placeholder: 'alex_nova', autoCap: 'none' as const },
-              { label: 'Display Name', val: displayName, set: setDisplayName, placeholder: 'Alex Nova', autoCap: 'words' as const },
-              { label: 'Email', val: email, set: setEmail, placeholder: 'alex@mierunai.dev', autoCap: 'none' as const },
-              { label: 'Date of Birth (YYYY-MM-DD)', val: dob, set: setDob, placeholder: '2000-01-15', autoCap: 'none' as const },
+              { label: 'Username', val: username, set: setUsername, placeholder: 'alex_nova', autoCap: 'none' as const, kb: 'default' as const },
+              { label: 'Display Name', val: displayName, set: setDisplayName, placeholder: 'Alex Nova', autoCap: 'words' as const, kb: 'default' as const },
+              { label: 'Email', val: email, set: setEmail, placeholder: 'alex@mierunai.dev', autoCap: 'none' as const, kb: 'email-address' as const },
             ].map((f) => (
               <View key={f.label} style={{ marginBottom: 12 }}>
                 <Text style={[styles.label, { color: palette.text }]}>{f.label}</Text>
@@ -69,12 +88,47 @@ export default function RegisterScreen() {
                   value={f.val}
                   onChangeText={f.set}
                   autoCapitalize={f.autoCap}
+                  autoCorrect={false}
+                  keyboardType={f.kb}
                   placeholder={f.placeholder}
                   placeholderTextColor={palette.muted}
                   style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
                 />
               </View>
             ))}
+
+            <View style={{ marginBottom: 12 }}>
+              <Text style={[styles.label, { color: palette.text }]}>Tanggal Lahir (Tgl / Bln / Tahun)</Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TextInput
+                  value={dobDay}
+                  onChangeText={setDobDay}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                  placeholder="DD"
+                  placeholderTextColor={palette.muted}
+                  style={[styles.input, { flex: 1, textAlign: 'center', backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
+                />
+                <TextInput
+                  value={dobMonth}
+                  onChangeText={setDobMonth}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                  placeholder="MM"
+                  placeholderTextColor={palette.muted}
+                  style={[styles.input, { flex: 1, textAlign: 'center', backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
+                />
+                <TextInput
+                  value={dobYear}
+                  onChangeText={setDobYear}
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  placeholder="YYYY"
+                  placeholderTextColor={palette.muted}
+                  style={[styles.input, { flex: 1.6, textAlign: 'center', backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
+                />
+              </View>
+            </View>
 
             <Text style={[styles.label, { color: palette.text }]}>Password (min 8 chars)</Text>
             <TextInput

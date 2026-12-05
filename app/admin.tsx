@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { BadgeCheck, Crown, Flag, Search, Settings, Shield, Users, X } from 'lucide-react-native';
+import { BadgeCheck, Crown, Flag, Mail, Search, Settings, Shield, SlidersHorizontal, Users, X } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { useAppStore } from '@/store/useAppStore';
@@ -45,11 +45,36 @@ export default function MobileAdminPanelScreen() {
   const [tagline, setTagline] = useState('Your world. Your connections.');
   const [regOpen, setRegOpen] = useState(true);
 
+  // SMTP Settings State
+  const [smtpEnabled, setSmtpEnabled] = useState(false);
+  const [smtpHost, setSmtpHost] = useState('');
+  const [smtpPort, setSmtpPort] = useState('587');
+  const [smtpEnc, setSmtpEnc] = useState<'tls' | 'ssl' | 'none'>('tls');
+  const [smtpUser, setSmtpUser] = useState('');
+  const [smtpPass, setSmtpPass] = useState('');
+  const [smtpFromEmail, setSmtpFromEmail] = useState('');
+  const [smtpFromName, setSmtpFromName] = useState('NUVORA');
+  const [smtpTestTo, setSmtpTestTo] = useState(user?.email || '');
+  const [testingSmtp, setTestingSmtp] = useState(false);
+
   // Manage User Subscription Modal
   const [subTarget, setSubTarget] = useState<any | null>(null);
   const [subPlan, setSubPlan] = useState<'free' | 'plus' | 'creator'>('plus');
   const [subDays, setSubDays] = useState<number>(365);
   const [savingSub, setSavingSub] = useState(false);
+
+  // Setting User Modal (Full Admin User Editor)
+  const [editTarget, setEditTarget] = useState<any | null>(null);
+  const [euDisplayName, setEuDisplayName] = useState('');
+  const [euUsername, setEuUsername] = useState('');
+  const [euEmail, setEuEmail] = useState('');
+  const [euBio, setEuBio] = useState('');
+  const [euPassword, setEuPassword] = useState('');
+  const [euStatus, setEuStatus] = useState<'active' | 'suspended' | 'banned'>('active');
+  const [euRole, setEuRole] = useState<string>('');
+  const [euVerified, setEuVerified] = useState(false);
+  const [euEmailVer, setEuEmailVer] = useState(false);
+  const [savingUser, setSavingUser] = useState(false);
 
   const load = useCallback(async (search = '') => {
     setLoading(true);
@@ -62,6 +87,14 @@ export default function MobileAdminPanelScreen() {
         setPlatformName(res.settings.platform_name || 'NUVORA');
         setTagline(res.settings.platform_tagline || '');
         setRegOpen((res.settings.registration_open ?? '1') === '1');
+        setSmtpEnabled((res.settings.smtp_enabled ?? '0') === '1');
+        setSmtpHost(res.settings.smtp_host || '');
+        setSmtpPort(res.settings.smtp_port || '587');
+        const enc = String(res.settings.smtp_encryption || 'tls').toLowerCase();
+        setSmtpEnc(enc === 'ssl' || enc === 'none' ? enc : 'tls');
+        setSmtpUser(res.settings.smtp_username || '');
+        setSmtpFromEmail(res.settings.smtp_from_email || '');
+        setSmtpFromName(res.settings.smtp_from_name || 'NUVORA');
       }
     } catch (err: any) {
       Alert.alert('Admin Access', err?.message || 'Tidak dapat memuat Admin Panel.');
@@ -101,6 +134,48 @@ export default function MobileAdminPanelScreen() {
     setSubTarget(u);
     setSubPlan(cur);
     setSubDays(365);
+  };
+
+  const openUserSettingsModal = (u: any) => {
+    setEditTarget(u);
+    setEuDisplayName(u.display_name || '');
+    setEuUsername(u.username || '');
+    setEuEmail(u.email || '');
+    setEuBio(u.bio || '');
+    setEuPassword('');
+    setEuStatus(u.status === 'suspended' || u.status === 'banned' ? u.status : 'active');
+    setEuRole(u.admin_role || '');
+    setEuVerified(Boolean(u.is_verified));
+    setEuEmailVer(Boolean(u.email_verified_at));
+  };
+
+  const saveUserSettings = async () => {
+    if (!editTarget || savingUser) return;
+    setSavingUser(true);
+    try {
+      await apiRequest(`/admin/users/${editTarget.id}/settings`, {
+        method: 'POST',
+        body: {
+          display_name: euDisplayName.trim(),
+          username: euUsername.trim(),
+          email: euEmail.trim(),
+          bio: euBio.trim(),
+          new_password: euPassword,
+          status: euStatus,
+          admin_role: euRole,
+          is_verified: euVerified ? 1 : 0,
+          email_verified: euEmailVer ? 1 : 0,
+        },
+      });
+      const tid = editTarget.id;
+      setEditTarget(null);
+      load(q);
+      if (tid === user.id) refreshMe().catch(() => {});
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Tidak dapat menyimpan pengaturan user.');
+    } finally {
+      setSavingUser(false);
+    }
   };
 
   const saveUserSubscription = async () => {
@@ -143,10 +218,35 @@ export default function MobileAdminPanelScreen() {
           platform_name: platformName.trim() || 'NUVORA',
           platform_tagline: tagline.trim(),
           registration_open: regOpen ? '1' : '0',
+          smtp_enabled: smtpEnabled ? '1' : '0',
+          smtp_host: smtpHost.trim(),
+          smtp_port: smtpPort.trim() || '587',
+          smtp_encryption: smtpEnc,
+          smtp_username: smtpUser.trim(),
+          smtp_password: smtpPass,
+          smtp_from_email: smtpFromEmail.trim(),
+          smtp_from_name: smtpFromName.trim() || 'NUVORA',
         },
       });
+      setSmtpPass('');
     } catch (err: any) {
       Alert.alert('Error', err?.message);
+    }
+  };
+
+  const handleTestSmtp = async () => {
+    if (testingSmtp) return;
+    setTestingSmtp(true);
+    try {
+      await apiRequest('/admin/smtp-test', {
+        method: 'POST',
+        body: { to: smtpTestTo.trim() || user.email },
+      });
+      Alert.alert('SMTP Terhubung', `Email tes terkirim ke ${smtpTestTo.trim() || user.email}.`);
+    } catch (err: any) {
+      Alert.alert('Tes SMTP Gagal', err?.message || 'Periksa konfigurasi host/port/password SMTP.');
+    } finally {
+      setTestingSmtp(false);
     }
   };
 
@@ -245,6 +345,13 @@ export default function MobileAdminPanelScreen() {
                   </View>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
                     <Pressable
+                      onPress={() => openUserSettingsModal(u)}
+                      style={[styles.miniBtn, { backgroundColor: palette.violetSoft, borderWidth: 1, borderColor: palette.violet }]}
+                    >
+                      <SlidersHorizontal size={12} color={palette.violet} />
+                      <Text style={{ color: palette.violet, fontSize: 11, fontWeight: '800' }}>Setting User</Text>
+                    </Pressable>
+                    <Pressable
                       onPress={() => openSubModal(u)}
                       style={[styles.miniBtn, { backgroundColor: 'rgba(245,158,11,0.2)', borderWidth: 1, borderColor: '#F59E0B' }]}
                     >
@@ -304,22 +411,163 @@ export default function MobileAdminPanelScreen() {
             ))
           )
         ) : (
-          <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16, marginBottom: 12 }}>Pengaturan Sistem</Text>
-            <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 4 }}>Nama Platform</Text>
-            <TextInput value={platformName} onChangeText={setPlatformName} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
-            <Text style={{ color: palette.muted, fontSize: 12, marginTop: 12, marginBottom: 4 }}>Tagline</Text>
-            <TextInput value={tagline} onChangeText={setTagline} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
-              <Text style={{ color: palette.text, fontWeight: '700' }}>Izinkan Pendaftaran Pengguna Baru</Text>
-              <Switch value={regOpen} onValueChange={setRegOpen} trackColor={{ true: palette.violet }} />
+          <>
+            <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16, marginBottom: 12 }}>Pengaturan Sistem</Text>
+              <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 4 }}>Nama Platform</Text>
+              <TextInput value={platformName} onChangeText={setPlatformName} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 12, marginBottom: 4 }}>Tagline</Text>
+              <TextInput value={tagline} onChangeText={setTagline} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+                <Text style={{ color: palette.text, fontWeight: '700' }}>Izinkan Pendaftaran Pengguna Baru</Text>
+                <Switch value={regOpen} onValueChange={setRegOpen} trackColor={{ true: palette.violet }} />
+              </View>
             </View>
-            <Pressable onPress={saveSettings} style={[styles.saveBtn, { backgroundColor: palette.violet }]}>
-              <Text style={{ color: '#FFF', fontWeight: '800' }}>Simpan Pengaturan</Text>
-            </Pressable>
-          </View>
+
+            <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                <Mail size={17} color={palette.mint} />
+                <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>SMTP Email Verification</Text>
+              </View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <Text style={{ color: palette.text, fontWeight: '700' }}>Aktifkan SMTP</Text>
+                <Switch value={smtpEnabled} onValueChange={setSmtpEnabled} trackColor={{ true: palette.violet }} />
+              </View>
+              <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 4 }}>SMTP Host</Text>
+              <TextInput value={smtpHost} onChangeText={setSmtpHost} placeholder="smtp.gmail.com / mail.mierunai.dev" placeholderTextColor={palette.muted} autoCapitalize="none" style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 4 }}>Port</Text>
+                  <TextInput value={smtpPort} onChangeText={setSmtpPort} keyboardType="number-pad" placeholder="587" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+                </View>
+                <View style={{ flex: 1.8 }}>
+                  <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 4 }}>Enkripsi</Text>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {(['tls', 'ssl', 'none'] as const).map((enc) => (
+                      <Pressable
+                        key={enc}
+                        onPress={() => setSmtpEnc(enc)}
+                        style={[styles.durPill, { flex: 1, alignItems: 'center', backgroundColor: smtpEnc === enc ? palette.violetSoft : palette.elevated, borderColor: smtpEnc === enc ? palette.violet : palette.border }]}
+                      >
+                        <Text style={{ color: smtpEnc === enc ? palette.violet : palette.text, fontWeight: '700', fontSize: 11 }}>{enc.toUpperCase()}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              </View>
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>SMTP Username</Text>
+              <TextInput value={smtpUser} onChangeText={setSmtpUser} autoCapitalize="none" placeholder="noreply@mierunai.dev" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>SMTP Password (kosongkan jika tidak diubah)</Text>
+              <TextInput value={smtpPass} onChangeText={setSmtpPass} secureTextEntry placeholder="App Password / SMTP Password" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>From Email</Text>
+              <TextInput value={smtpFromEmail} onChangeText={setSmtpFromEmail} autoCapitalize="none" placeholder="noreply@mierunai.dev" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>From Name</Text>
+              <TextInput value={smtpFromName} onChangeText={setSmtpFromName} placeholder="NUVORA" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+
+              <Pressable onPress={saveSettings} style={[styles.saveBtn, { backgroundColor: palette.violet }]}>
+                <Text style={{ color: '#FFF', fontWeight: '800' }}>Simpan Pengaturan &amp; SMTP</Text>
+              </Pressable>
+
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                <TextInput
+                  value={smtpTestTo}
+                  onChangeText={setSmtpTestTo}
+                  autoCapitalize="none"
+                  placeholder="Email tujuan tes..."
+                  placeholderTextColor={palette.muted}
+                  style={[styles.input, { flex: 1, backgroundColor: palette.elevated, color: palette.text }]}
+                />
+                <Pressable
+                  onPress={handleTestSmtp}
+                  disabled={testingSmtp}
+                  style={{ backgroundColor: palette.mintSoft, borderWidth: 1, borderColor: palette.mint, borderRadius: Radius.md, paddingHorizontal: 14, justifyContent: 'center', opacity: testingSmtp ? 0.6 : 1 }}
+                >
+                  <Text style={{ color: palette.mint, fontWeight: '800', fontSize: 12 }}>{testingSmtp ? '...' : 'Tes SMTP'}</Text>
+                </Pressable>
+              </View>
+            </View>
+          </>
         )}
       </ScrollView>
+
+      {/* Setting User Modal (Full Admin User Editor) */}
+      <Modal visible={Boolean(editTarget)} animationType="slide" transparent onRequestClose={() => setEditTarget(null)}>
+        <View style={styles.backdrop}>
+          <View style={[styles.sheet, { backgroundColor: palette.surface, maxHeight: '90%' }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <View>
+                <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Setting User</Text>
+                <Text style={{ color: palette.muted, fontSize: 12 }}>@{editTarget?.username}</Text>
+              </View>
+              <Pressable onPress={() => setEditTarget(null)}>
+                <X size={22} color={palette.muted} />
+              </Pressable>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 4 }}>Display Name</Text>
+              <TextInput value={euDisplayName} onChangeText={setEuDisplayName} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>Username</Text>
+              <TextInput value={euUsername} onChangeText={setEuUsername} autoCapitalize="none" style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>Email</Text>
+              <TextInput value={euEmail} onChangeText={setEuEmail} autoCapitalize="none" keyboardType="email-address" style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>Bio</Text>
+              <TextInput value={euBio} onChangeText={setEuBio} multiline style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, minHeight: 60, textAlignVertical: 'top' }]} />
+
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>Reset Password Baru (opsional)</Text>
+              <TextInput value={euPassword} onChangeText={setEuPassword} secureTextEntry placeholder="Kosongkan jika tidak diubah" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 12, marginBottom: 6 }}>Status Akun</Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {(['active', 'suspended', 'banned'] as const).map((st) => (
+                  <Pressable
+                    key={st}
+                    onPress={() => setEuStatus(st)}
+                    style={[styles.durPill, { backgroundColor: euStatus === st ? palette.violetSoft : palette.elevated, borderColor: euStatus === st ? palette.violet : palette.border }]}
+                  >
+                    <Text style={{ color: euStatus === st ? palette.violet : palette.text, fontWeight: '700', fontSize: 12 }}>{st.toUpperCase()}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 12, marginBottom: 6 }}>Role</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {(user.admin_role === 'super_admin'
+                  ? [['', 'Member'], ['moderator', 'Moderator'], ['admin', 'Admin'], ['super_admin', 'Super Admin']]
+                  : [['', 'Member'], ['moderator', 'Moderator']]
+                ).map(([rk, rl]) => (
+                  <Pressable
+                    key={rk || 'member'}
+                    onPress={() => setEuRole(rk)}
+                    style={[styles.durPill, { backgroundColor: euRole === rk ? palette.mintSoft : palette.elevated, borderColor: euRole === rk ? palette.mint : palette.border }]}
+                  >
+                    <Text style={{ color: euRole === rk ? palette.mint : palette.text, fontWeight: '700', fontSize: 12 }}>{rl}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+                <Text style={{ color: palette.text, fontWeight: '700' }}>Lencana Verified</Text>
+                <Switch value={euVerified} onValueChange={setEuVerified} trackColor={{ true: palette.violet }} />
+              </View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+                <Text style={{ color: palette.text, fontWeight: '700' }}>Email Terverifikasi</Text>
+                <Switch value={euEmailVer} onValueChange={setEuEmailVer} trackColor={{ true: palette.mint }} />
+              </View>
+
+              <Pressable
+                onPress={saveUserSettings}
+                disabled={savingUser}
+                style={[styles.saveBtn, { backgroundColor: palette.violet, opacity: savingUser ? 0.6 : 1, marginBottom: 14 }]}
+              >
+                <Text style={{ color: '#FFF', fontWeight: '800' }}>{savingUser ? 'Menyimpan...' : 'Simpan Setting User'}</Text>
+              </Pressable>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* Manage User Subscription Modal */}
       <Modal visible={Boolean(subTarget)} animationType="slide" transparent onRequestClose={() => setSubTarget(null)}>
