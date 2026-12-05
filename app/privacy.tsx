@@ -12,6 +12,7 @@ export default function PrivacyCenterScreen() {
   const [saving, setSaving] = useState(false);
   const [profileVis, setProfileVis] = useState<'public' | 'friends' | 'private'>('public');
   const [closeFriendReq, setCloseFriendReq] = useState(false);
+  const [allowFollowers, setAllowFollowers] = useState(false);
   const [msgPolicy, setMsgPolicy] = useState<'everyone' | 'friends' | 'nobody'>('everyone');
   const [showOnline, setShowOnline] = useState(true);
   const [showLikes, setShowLikes] = useState(true);
@@ -25,6 +26,7 @@ export default function PrivacyCenterScreen() {
       const s = res.settings || {};
       setProfileVis(s.profile_visibility || 'public');
       setCloseFriendReq(s.friend_request_policy === 'nobody');
+      setAllowFollowers(Boolean(Number(s.allow_followers ?? 0)));
       setMsgPolicy(s.message_policy || 'everyone');
       setShowOnline(Boolean(Number(s.show_online_status ?? 1)));
       setShowLikes(Boolean(Number(s.show_likes_tab ?? 1)));
@@ -49,6 +51,7 @@ export default function PrivacyCenterScreen() {
         body: {
           profile_visibility: profileVis,
           friend_request_policy: closeFriendReq ? 'nobody' : 'everyone',
+          allow_followers: allowFollowers ? 1 : 0,
           message_policy: msgPolicy,
           show_online_status: showOnline ? 1 : 0,
           show_likes_tab: showLikes ? 1 : 0,
@@ -85,6 +88,14 @@ export default function PrivacyCenterScreen() {
             <Text style={{ color: palette.muted, fontSize: 12 }}>Orang lain tidak bisa mengirim permintaan pertemanan ke akun Anda</Text>
           </View>
           <Switch value={closeFriendReq} onValueChange={setCloseFriendReq} trackColor={{ true: palette.violet }} />
+        </View>
+
+        <View style={[styles.switchRow, { marginTop: 14 }]}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={{ color: palette.text, fontWeight: '700', fontSize: 15 }}>Aktifkan Fitur Pengikut (Follower)</Text>
+            <Text style={{ color: palette.muted, fontSize: 12 }}>Tampilkan tombol Ikuti / Batal Mengikuti di profil Anda seperti Facebook</Text>
+          </View>
+          <Switch value={allowFollowers} onValueChange={setAllowFollowers} trackColor={{ true: palette.violet }} />
         </View>
 
         <Text style={[styles.label, { color: palette.text, marginTop: 16 }]}>Visibilitas Profil</Text>

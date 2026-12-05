@@ -38,6 +38,7 @@ export default function ProfileScreen() {
   const [photos, setPhotos] = useState<Array<{ id: string; post_id: string; url: string }>>(() => cachedProf?.photos || []);
   const [reels, setReels] = useState<any[]>(() => cachedProf?.reels || []);
   const [friends, setFriends] = useState<any[]>(() => cachedProf?.friends || []);
+  const [highlights, setHighlights] = useState<any[]>(() => cachedProf?.highlights || []);
   const [moodText, setMoodText] = useState<string>(() => cachedProf?.latest_mood?.note || cachedProf?.latest_mood?.mood_label || 'Sedang memikirkan...');
   const [loading, setLoading] = useState(!cachedProf);
   const [viewerImg, setViewerImg] = useState<string | null>(null);
@@ -60,6 +61,7 @@ export default function ProfileScreen() {
       setPhotos(res.photos || []);
       setReels(res.reels || []);
       setFriends(res.friends || []);
+      setHighlights(res.highlights || []);
       const md = res.latest_mood;
       if (md?.note) setMoodText(md.note);
       else if (md?.mood_label) setMoodText(md.mood_label);
@@ -254,7 +256,7 @@ export default function ProfileScreen() {
             {Boolean(user.is_verified) && <BadgeCheck size={20} color={palette.mint} />}
           </View>
           <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 14, marginTop: 3 }}>
-            {user.friends_count} teman · <Text style={{ color: accent }}>Lvl {user.level}</Text>
+            {user.friends_count} teman{Boolean(Number(user.allow_followers ?? 0)) ? ` · ${user.followers_count || 0} pengikut` : ''} · <Text style={{ color: accent }}>Lvl {user.level}</Text>
           </Text>
           {user.bio ? (
             <Text style={{ color: palette.text, fontSize: 13, textAlign: 'center', marginTop: 8, paddingHorizontal: 16 }}>
@@ -383,7 +385,7 @@ export default function ProfileScreen() {
                     onPress={() => router.push(`/user/${fr.username}`)}
                     style={styles.friendItem}
                   >
-                    <View style={[styles.friendRing, { borderColor: accent }]}>
+                    <View style={[styles.friendRing, { borderColor: fr.has_active_story ? '#1877F2' : accent }]}>
                       <Avatar uri={fr.avatar_url} name={fr.display_name} size={62} />
                     </View>
                     <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12, marginTop: 6, textAlign: 'center' }} numberOfLines={2}>
@@ -393,6 +395,31 @@ export default function ProfileScreen() {
                 ))}
               </ScrollView>
             )}
+          </View>
+        )}
+
+        {/* Sorotan (Highlights) Strip on Own Profile */}
+        {tab === 'all' && highlights.length > 0 && (
+          <View style={styles.friendsSection}>
+            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16, marginBottom: 12 }}>Sorotan</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {highlights.map((hl) => {
+                const cu = resolveMediaUrl(hl.cover_url);
+                if (!cu) return null;
+                return (
+                  <Pressable
+                    key={hl.id}
+                    onPress={() => setViewerImg(cu)}
+                    style={{ width: 96, height: 152, borderRadius: 14, overflow: 'hidden', marginRight: 10, borderWidth: 1, borderColor: palette.border, backgroundColor: '#191C28' }}
+                  >
+                    <Image source={{ uri: cu }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                    <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 8, paddingVertical: 8, backgroundColor: 'rgba(0,0,0,0.52)' }}>
+                      <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }} numberOfLines={2}>{hl.title}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
         )}
       </View>

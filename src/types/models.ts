@@ -8,7 +8,11 @@ export interface UserProfile {
   cover_url: string | null;
   bio: string | null;
   website: string | null;
+  instagram_handle?: string | null;
   location: string | null;
+  date_of_birth?: string | null;
+  birthday_visibility?: 'public' | 'friends' | 'private';
+  interests_json?: string | null;
   is_verified: number | boolean;
   accent_color: string;
   name_color?: string | null;
@@ -34,6 +38,7 @@ export interface UserProfile {
   show_read_receipts?: number | boolean;
   show_last_seen?: number | boolean;
   allow_message_requests?: number | boolean;
+  allow_followers?: number | boolean;
 }
 
 export interface PostMedia {
@@ -77,7 +82,7 @@ export interface PostItem {
   reactions_count: number;
   comments_count: number;
   reposts_count: number;
-  user_reaction: 'like' | 'love' | 'laugh' | 'wow' | 'support' | 'sad' | null;
+  user_reaction: 'like' | 'love' | 'laugh' | 'wow' | 'support' | 'sad' | 'angry' | 'pacman' | null;
   is_bookmarked: number | boolean;
   media: PostMedia[];
   poll?: PostPoll | null;

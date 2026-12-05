@@ -1,7 +1,7 @@
 import React from 'react';
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
 
-export type ReactionKey = 'like' | 'love' | 'support' | 'laugh' | 'wow' | 'sad';
+export type ReactionKey = 'like' | 'love' | 'support' | 'laugh' | 'wow' | 'sad' | 'angry' | 'pacman';
 
 export const REACTION_LIST: Array<{ key: ReactionKey; label: string; color: string }> = [
   { key: 'like', label: 'Like', color: '#1877F2' },
@@ -10,6 +10,8 @@ export const REACTION_LIST: Array<{ key: ReactionKey; label: string; color: stri
   { key: 'laugh', label: 'Haha', color: '#F7A928' },
   { key: 'wow', label: 'Wow', color: '#F7A928' },
   { key: 'sad', label: 'Sad', color: '#38BDF8' },
+  { key: 'angry', label: 'Marah', color: '#E9512A' },
+  { key: 'pacman', label: 'Pacman', color: '#FFD21E' },
 ];
 
 export function ReactionBadge({ type, size = 34 }: { type: ReactionKey; size?: number }) {
@@ -68,6 +70,24 @@ export function ReactionBadge({ type, size = 34 }: { type: ReactionKey; size?: n
           <Circle cx="22.5" cy="16.5" r="2" fill="#2A1D0A" />
           <Path d="M13.5 23.8c1.4-1.5 3-2.1 4.5-2.1s3.1.6 4.5 2.1" stroke="#4A2000" strokeWidth="2" strokeLinecap="round" fill="none" />
           <Path d="M25.2 20.5c0 0 2.6 3.1 2.6 4.7a2.6 2.6 0 1 1-5.2 0c0-1.6 2.6-4.7 2.6-4.7z" fill="#38BDF8" />
+        </>
+      )}
+      {type === 'angry' && (
+        <>
+          <Circle cx="18" cy="18" r="17" fill="#E9512A" />
+          <Circle cx="18" cy="21" r="14" fill="#F97316" opacity={0.55} />
+          <Path d="M10 12.2l5.8 2.8M26 12.2l-5.8 2.8" stroke="#3B0D06" strokeWidth="2.3" strokeLinecap="round" fill="none" />
+          <Circle cx="13.2" cy="17.2" r="2" fill="#240804" />
+          <Circle cx="22.8" cy="17.2" r="2" fill="#240804" />
+          <Path d="M12.5 25.2c1.6-2.4 3.5-3.4 5.5-3.4s3.9 1 5.5 3.4" stroke="#3B0D06" strokeWidth="2.3" strokeLinecap="round" fill="none" />
+        </>
+      )}
+      {type === 'pacman' && (
+        <>
+          <Path d="M18 18L32.7 9.5A17 17 0 1 0 32.7 26.5Z" fill="#FFD21E" />
+          <Circle cx="19.2" cy="9.5" r="2.2" fill="#1F1600" />
+          <Circle cx="29.8" cy="18" r="2.6" fill="#FFFFFF" />
+          <Circle cx="34.4" cy="18" r="1.5" fill="#FDE68A" />
         </>
       )}
     </Svg>

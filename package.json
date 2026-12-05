@@ -1,7 +1,7 @@
 {
   "name": "nuvora-mobile",
-  "version": "2.0.0",
-  "nuvoraVersionName": "KuroFrost",
+  "version": "2.1.0",
+  "nuvoraVersionName": "KuroFrost 1.1",
   "main": "expo-router/entry",
   "private": true,
   "scripts": {

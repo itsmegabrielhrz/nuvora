@@ -3,7 +3,7 @@
     "name": "NUVORA",
     "slug": "nuvora",
     "owner": "gabrielhrz",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "jsEngine": "hermes",
     "orientation": "portrait",
     "scheme": "nuvora",
@@ -28,7 +28,7 @@
     },
     "android": {
       "package": "dev.mierunai.nuvora",
-      "versionCode": 20000,
+      "versionCode": 20100,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#11131B"
@@ -100,7 +100,7 @@
       "tsconfigPaths": true
     },
     "extra": {
-      "versionName": "KuroFrost",
+      "versionName": "KuroFrost 1.1",
       "apiUrl": "https://mierunai.dev/api/v1",
       "updateUrl": "https://dash.mierunai.dev/api/nuvora.php"
     }

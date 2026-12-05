@@ -39,6 +39,9 @@ export default function IdentityStudioScreen() {
   const [displayName, setDisplayName] = useState(user?.display_name || '');
   const [bio, setBio] = useState(user?.bio || '');
   const [location, setLocation] = useState(user?.location || '');
+  const [instagramHandle, setInstagramHandle] = useState(user?.instagram_handle || '');
+  const [dateOfBirth, setDateOfBirth] = useState(user?.date_of_birth || '');
+  const [birthdayVis, setBirthdayVis] = useState<'public' | 'friends' | 'private'>(user?.birthday_visibility || 'private');
   const [accent, setAccent] = useState(user?.accent_color || '#8067EB');
   const [layout, setLayout] = useState<string>(user?.layout_preset || 'classic');
   const [newAvatar, setNewAvatar] = useState<PickedImage | null>(null);
@@ -89,6 +92,11 @@ export default function IdentityStudioScreen() {
       fd.append('display_name', displayName.trim());
       fd.append('bio', bio.trim());
       fd.append('location', location.trim());
+      fd.append('instagram_handle', instagramHandle.trim().replace(/^@+/, ''));
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth.trim())) {
+        fd.append('date_of_birth', dateOfBirth.trim());
+      }
+      fd.append('birthday_visibility', birthdayVis);
       fd.append('accent_color', accent);
       fd.append('layout_preset', layout);
       if (newAvatar) {
@@ -191,6 +199,45 @@ export default function IdentityStudioScreen() {
 
         <Text style={[styles.label, { color: palette.text, marginTop: 14 }]}>Location (Optional)</Text>
         <TextInput value={location} onChangeText={setLocation} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+
+        <Text style={[styles.label, { color: palette.text, marginTop: 14 }]}>Instagram Handle (Opsional)</Text>
+        <TextInput
+          value={instagramHandle}
+          onChangeText={setInstagramHandle}
+          placeholder="username_ig"
+          placeholderTextColor={palette.muted}
+          autoCapitalize="none"
+          style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]}
+        />
+
+        <Text style={[styles.label, { color: palette.text, marginTop: 14 }]}>Tanggal Lahir (YYYY-MM-DD)</Text>
+        <TextInput
+          value={dateOfBirth}
+          onChangeText={setDateOfBirth}
+          placeholder="2002-11-10"
+          placeholderTextColor={palette.muted}
+          style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]}
+        />
+
+        <Text style={[styles.label, { color: palette.text, marginTop: 12 }]}>Visibilitas Tanggal Lahir (Sekilas)</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {([
+            ['public', 'Publik'],
+            ['friends', 'Teman'],
+            ['private', 'Hanya Saya'],
+          ] as const).map(([v, lbl]) => (
+            <Pressable
+              key={v}
+              onPress={() => setBirthdayVis(v)}
+              style={[
+                styles.chip,
+                { backgroundColor: birthdayVis === v ? `${accent}26` : palette.elevated, borderColor: birthdayVis === v ? accent : palette.border },
+              ]}
+            >
+              <Text style={{ color: birthdayVis === v ? accent : palette.text, fontWeight: '700', fontSize: 12 }}>{lbl}</Text>
+            </Pressable>
+          ))}
+        </View>
 
         <Text style={[styles.label, { color: palette.text, marginTop: 16 }]}>Profile Accent Color</Text>
         <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 6 }}>

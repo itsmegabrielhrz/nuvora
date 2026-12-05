@@ -390,10 +390,12 @@ const PostCardInner = function PostCard({
                 const emojiMap: Record<string, string> = {
                   like: '👍',
                   love: '💖',
-                  haha: '😂',
+                  support: '🌟',
+                  laugh: '😂',
                   wow: '😮',
                   sad: '😢',
-                  angry: '🔥',
+                  angry: '😡',
+                  pacman: 'ᗧ',
                 };
                 triggerEmojiBurst(emojiMap[key] || '✨');
                 onReact(post.id, key);
@@ -401,7 +403,7 @@ const PostCardInner = function PostCard({
               style={[styles.pillCircle, post.user_reaction === key && styles.pillCircleActive]}
               accessibilityLabel={`React ${key}`}
             >
-              <ReactionBadge type={key as ReactionKey} size={36} />
+              <ReactionBadge type={key as ReactionKey} size={30} />
             </Pressable>
           ))}
         </View>
@@ -683,14 +685,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: '#1B1F2B',
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
     marginTop: 12,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
     elevation: 8,
   },
-  pillCircle: { padding: 4, borderRadius: 999 },
+  pillCircle: { padding: 3, borderRadius: 999 },
   pillCircleActive: { backgroundColor: 'rgba(112,112,232,0.32)' },
   actions: {
     flexDirection: 'row',
