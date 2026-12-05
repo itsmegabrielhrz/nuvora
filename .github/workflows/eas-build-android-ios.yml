@@ -106,4 +106,6 @@ jobs:
           fi
 
       - name: Trigger EAS Cloud Build
+        env:
+          EAS_BUILD_NO_EXPO_GO_WARNING: 'true'
         run: eas build --platform ${{ inputs.platform }} --profile ${{ inputs.profile }} --non-interactive --no-wait

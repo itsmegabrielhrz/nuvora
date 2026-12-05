@@ -1,0 +1,264 @@
+name: Build & Release NUVORA iOS IPA (Unsigned / No Apple Dev)
+
+on:
+  workflow_dispatch:
+    inputs:
+      nuvora_url:
+        description: 'URL Server NUVORA (contoh: https://mierunai.dev)'
+        required: true
+        default: 'https://mierunai.dev'
+      update_check_url:
+        description: 'URL API Auto-Update dari web Mierunai (contoh: https://dash.mierunai.dev/api/nuvora.php)'
+        required: false
+        default: 'https://dash.mierunai.dev/api/nuvora.php'
+      google_web_client_id:
+        description: 'Google Web Client ID (opsional)'
+        required: false
+        default: ''
+      release_version:
+        description: 'Nama versi untuk GitHub Release (contoh: KuroFrost 2.0) â€” kosongkan jika hanya simpan Artifact'
+        required: false
+        default: 'KuroFrost 2.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios-unsigned-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve Version, API URL & Artifact Name
+        id: meta
+        run: |
+          BASE_URL="${{ inputs.nuvora_url }}"
+          if [ -z "$BASE_URL" ]; then BASE_URL="https://mierunai.dev"; fi
+          BASE_URL="${BASE_URL%/}"
+          API_URL="${BASE_URL}/api/v1"
+
+          UPDATE_URL="${{ inputs.update_check_url }}"
+          if [ -z "$UPDATE_URL" ]; then UPDATE_URL="https://dash.mierunai.dev/api/nuvora.php"; fi
+
+          REL_VER="${{ inputs.release_version }}"
+          PUBLISH="false"
+          if [ -n "$REL_VER" ]; then
+            VERSION="$REL_VER"
+            PUBLISH="true"
+          else
+            VERSION=$(node -p "require('./package.json').nuvoraVersionName || require('./app.json').expo?.extra?.versionName || require('./package.json').version")
+          fi
+
+          IS_NUMERIC=$(node -e "const v=process.argv[1].replace(/^v(?=\d)/i,''); console.log(/^\d+\.\d+/.test(v) ? '1' : '0');" "$VERSION")
+          if [ "$IS_NUMERIC" = "1" ]; then
+            VERSION="${VERSION#v}"
+            EXPO_SEMVER="$VERSION"
+            SAFE_TAG="v${VERSION}"
+            IPA_NAME="NUVORA-v${VERSION}-unsigned.ipa"
+            TAG_NAME="${SAFE_TAG}"
+            RELEASE_TITLE="NUVORA v${VERSION}"
+          else
+            EXPO_SEMVER=$(node -p "require('./package.json').version || '2.2.0'")
+            SAFE_TAG=$(node -e "const s=process.argv[1].trim().replace(/\s+/g,'-').replace(/[^A-Za-z0-9._-]/g,''); console.log(s || 'KuroFrost-2.0');" "$VERSION")
+            IPA_NAME="NUVORA-${SAFE_TAG}-unsigned.ipa"
+            TAG_NAME="${SAFE_TAG}"
+            RELEASE_TITLE="NUVORA ${VERSION}"
+          fi
+
+          BUILD_NUMBER="${GITHUB_RUN_NUMBER:-1}"
+
+          echo "api_url=${API_URL}" >> "$GITHUB_OUTPUT"
+          echo "update_url=${UPDATE_URL}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "expo_semver=${EXPO_SEMVER}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "ipa_name=${IPA_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "release_title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
+          echo "publish=${PUBLISH}" >> "$GITHUB_OUTPUT"
+
+          echo "Building ${IPA_NAME} (codename=${VERSION}, semver=${EXPO_SEMVER}, build=${BUILD_NUMBER}, publish=${PUBLISH})"
+
+      - name: Sync app.json for Unsigned iOS Sideload Build
+        env:
+          BUILD_VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_EXPO_SEMVER: ${{ steps.meta.outputs.expo_semver }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+          BUILD_API_URL: ${{ steps.meta.outputs.api_url }}
+          BUILD_UPDATE_URL: ${{ steps.meta.outputs.update_url }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            cfg.expo.version = process.env.BUILD_EXPO_SEMVER || '2.2.0';
+            cfg.expo.jsEngine = 'hermes';
+            cfg.expo.ios = cfg.expo.ios || {};
+            cfg.expo.ios.buildNumber = String(process.env.BUILD_NUMBER || '1');
+            cfg.expo.ios.infoPlist = cfg.expo.ios.infoPlist || {};
+            cfg.expo.ios.infoPlist.ITSAppUsesNonExemptEncryption = false;
+            // Remove paid-only entitlements (Associated Domains) so Free Apple ID sideloaders (AltStore/SideStore/Sideloadly) sign smoothly
+            delete cfg.expo.ios.associatedDomains;
+            cfg.expo.extra = cfg.expo.extra || {};
+            cfg.expo.extra.versionName = process.env.BUILD_VERSION || 'KuroFrost 2.0';
+            cfg.expo.extra.apiUrl = process.env.BUILD_API_URL;
+            cfg.expo.extra.updateUrl = process.env.BUILD_UPDATE_URL;
+            fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2) + '\n');
+          "
+
+      - name: Install npm dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: TypeScript Typecheck
+        run: npm run typecheck
+
+      - name: Verify iOS JS Bundle (Expo Export Check)
+        env:
+          EXPO_PUBLIC_API_URL: ${{ steps.meta.outputs.api_url }}
+          EXPO_PUBLIC_UPDATE_URL: ${{ steps.meta.outputs.update_url }}
+          EXPO_PUBLIC_GOOGLE_CLIENT_ID: ${{ inputs.google_web_client_id }}
+        run: npx expo export --platform ios --output-dir .expo-bundle-check && rm -rf .expo-bundle-check
+
+      - name: Generate Native iOS Project (Expo Prebuild)
+        env:
+          EXPO_PUBLIC_API_URL: ${{ steps.meta.outputs.api_url }}
+          EXPO_PUBLIC_UPDATE_URL: ${{ steps.meta.outputs.update_url }}
+          EXPO_PUBLIC_GOOGLE_CLIENT_ID: ${{ inputs.google_web_client_id }}
+        run: npx expo prebuild --platform ios --no-install --non-interactive --clean
+
+      - name: Configure Unsigned Podfile & Xcode Node Environment
+        run: |
+          # Ensure Xcode Release bundle phase finds Node 22
+          echo "export NODE_BINARY=$(command -v node)" > ios/.xcode.env.local
+
+          # Disable code signing on all CocoaPods targets & resource bundles (required on Xcode 15/16)
+          node -e "
+            const fs = require('fs');
+            const podPath = 'ios/Podfile';
+            let pod = fs.readFileSync(podPath, 'utf8');
+            const patch = [
+              '',
+              '    # NUVORA Unsigned IPA: disable code signing across all Pod targets & resource bundles',
+              '    installer.pods_project.targets.each do |t|',
+              '      t.build_configurations.each do |bc|',
+              '        bc.build_settings[\"CODE_SIGNING_ALLOWED\"] = \"NO\"',
+              '        bc.build_settings[\"CODE_SIGNING_REQUIRED\"] = \"NO\"',
+              '        bc.build_settings[\"CODE_SIGN_IDENTITY\"] = \"\"',
+              '        bc.build_settings[\"EXPANDED_CODE_SIGN_IDENTITY\"] = \"\"',
+              '      end',
+              '    end',
+              ''
+            ].join('\n');
+            if (pod.includes('post_install do |installer|')) {
+              pod = pod.replace('post_install do |installer|', 'post_install do |installer|' + patch);
+            } else {
+              pod += '\npost_install do |installer|' + patch + 'end\n';
+            }
+            fs.writeFileSync(podPath, pod);
+          "
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ios/Pods
+            ~/Library/Caches/CocoaPods
+          key: pods-ios-${{ hashFiles('ios/Podfile', 'package.json') }}
+          restore-keys: |
+            pods-ios-
+
+      - name: Install CocoaPods
+        working-directory: ios
+        run: pod install --repo-update
+
+      - name: Build Unsigned iOS Release (.app for arm64 iPhone/iPad)
+        env:
+          EXPO_PUBLIC_API_URL: ${{ steps.meta.outputs.api_url }}
+          EXPO_PUBLIC_UPDATE_URL: ${{ steps.meta.outputs.update_url }}
+          EXPO_PUBLIC_GOOGLE_CLIENT_ID: ${{ inputs.google_web_client_id }}
+          NODE_OPTIONS: '--max-old-space-size=4096'
+        run: |
+          WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" | head -n 1)
+          if [ -z "$WORKSPACE" ]; then
+            echo "ERROR: .xcworkspace not found in ios/"
+            exit 1
+          fi
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          echo "Compiling unsigned Release build for workspace=${WORKSPACE}, scheme=${SCHEME}"
+
+          set -o pipefail
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tail -n 150
+
+      - name: Package Unsigned .ipa & Verify Embedded JS Bundle
+        run: |
+          mkdir -p release-out ipa-stage/Payload
+          APP_PATH=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: Compiled .app bundle not found!"
+            exit 1
+          fi
+
+          # Strip embedded provisioning profiles or code signature folders if any exist
+          rm -rf "$APP_PATH/_CodeSignature" "$APP_PATH/embedded.mobileprovision"
+
+          # Verify JS bundle was embedded in the Release .app
+          if [ ! -f "$APP_PATH/main.jsbundle" ]; then
+            echo "WARNING: main.jsbundle not found at root of .app; listing bundle contents:"
+            ls -la "$APP_PATH"
+          else
+            ls -lh "$APP_PATH/main.jsbundle"
+          fi
+
+          cp -R "$APP_PATH" ipa-stage/Payload/
+          (cd ipa-stage && zip -qry "../release-out/${{ steps.meta.outputs.ipa_name }}" Payload)
+          ls -lh "release-out/${{ steps.meta.outputs.ipa_name }}"
+
+      - name: Attach Unsigned IPA to GitHub Release (Preserves Android Release Notes)
+        if: steps.meta.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          IPA_NAME: ${{ steps.meta.outputs.ipa_name }}
+          RELEASE_TITLE: ${{ steps.meta.outputs.release_title }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          EXPO_SEMVER: ${{ steps.meta.outputs.expo_semver }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME already exists â€” uploading $IPA_NAME without altering existing APK/notes"
+            gh release upload "$TAG_NAME" "release-out/${IPA_NAME}" --clobber
+          else
+            gh release create "$TAG_NAME" "release-out/${IPA_NAME}" \
+              --target "${GITHUB_SHA}" \
+              --title "${RELEASE_TITLE}" \
+              --notes-file - <<EOF
+          ### ${RELEASE_TITLE} (Unsigned iOS IPA â€” v${EXPO_SEMVER})
+
+          - Build **unsigned \`.ipa\` (Release arm64)** tanpa akun Apple Developer berbayar (**${VERSION}**)
+          - Pasang ke iPhone/iPad via **Sideloadly**, **AltStore**, **SideStore**, atau **TrollStore**
+          EOF
+          fi
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NUVORA-${{ steps.meta.outputs.tag_name }}-ios-unsigned-ipa
+          path: release-out/${{ steps.meta.outputs.ipa_name }}
+          retention-days: 14
