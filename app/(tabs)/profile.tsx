@@ -444,6 +444,7 @@ export default function ProfileScreen() {
               key={post.id}
               post={post}
               palette={palette}
+              allowPin
               onReact={async (pid, type) => {
                 const res = await apiRequest(`/posts/${pid}/react`, { method: 'POST', body: { type } });
                 setPosts((prev) => prev.map((x) => (x.id === pid ? { ...x, user_reaction: res.reaction.active, reactions_count: res.reaction.count } : x)));

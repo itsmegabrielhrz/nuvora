@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Image, Modal, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Linking, Modal, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ResizeMode, Video } from 'expo-av';
 import {
   Archive,
@@ -31,6 +31,8 @@ import { PostItem, PostPoll } from '@/types/models';
 interface PostCardProps {
   post: PostItem;
   palette: ThemePalette;
+  allowPin?: boolean;
+  alwaysExpanded?: boolean;
   onReact: (postId: string, type: string) => void;
   onBookmark: (postId: string) => void;
   onRepost?: (postId: string) => void;
@@ -40,9 +42,79 @@ interface PostCardProps {
   onRemoved?: (postId: string) => void;
 }
 
-export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen, onOpenProfile, onEdited, onRemoved }: PostCardProps) {
+const URL_TOKEN_RE = /((?:https?:\/\/|www\.)[^\s]+|@[a-zA-Z0-9_]{3,30}|#[a-zA-Z0-9_]{2,50})/gi;
+
+function RichPostText({
+  text,
+  palette,
+  onOpenProfile,
+}: {
+  text: string;
+  palette: ThemePalette;
+  onOpenProfile?: (username: string) => void;
+}) {
+  const parts = text.split(URL_TOKEN_RE);
+  return (
+    <Text style={[styles.content, { color: palette.text }]}>
+      {parts.map((part, idx) => {
+        if (!part) return null;
+        if (/^(?:https?:\/\/|www\.)/i.test(part)) {
+          const clean = part.replace(/[.,!?;:\)\]]+$/, '');
+          const trail = part.slice(clean.length);
+          const url = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+          return (
+            <React.Fragment key={idx}>
+              <Text
+                style={{ color: palette.mint, textDecorationLine: 'underline' }}
+                onPress={() => Linking.openURL(url).catch(() => {})}
+              >
+                {clean}
+              </Text>
+              {trail}
+            </React.Fragment>
+          );
+        }
+        if (part.startsWith('@') && part.length >= 4) {
+          const uname = part.slice(1);
+          return (
+            <Text
+              key={idx}
+              style={{ color: palette.violet, fontWeight: '700' }}
+              onPress={() => onOpenProfile?.(uname)}
+            >
+              {part}
+            </Text>
+          );
+        }
+        if (part.startsWith('#') && part.length >= 3) {
+          return (
+            <Text key={idx} style={{ color: palette.violet, fontWeight: '600' }}>
+              {part}
+            </Text>
+          );
+        }
+        return <React.Fragment key={idx}>{part}</React.Fragment>;
+      })}
+    </Text>
+  );
+}
+
+const PostCardInner = function PostCard({
+  post,
+  palette,
+  allowPin = false,
+  alwaysExpanded = false,
+  onReact,
+  onBookmark,
+  onRepost,
+  onOpen,
+  onOpenProfile,
+  onEdited,
+  onRemoved,
+}: PostCardProps) {
   const { user, triggerEmojiBurst } = useAppStore();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [expanded, setExpanded] = useState(alwaysExpanded);
   const [localPoll, setLocalPoll] = useState<PostPoll | null>(post.poll || null);
   const [localContent, setLocalContent] = useState(post.content);
   const [localVis, setLocalVis] = useState<'public' | 'friends' | 'private'>(post.visibility);
@@ -235,11 +307,25 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
         </Pressable>
       </View>
 
-      {localContent.trim().length > 0 && (
-        <Pressable onPress={() => onOpen(post.id)}>
-          <Text style={[styles.content, { color: palette.text }]}>{localContent}</Text>
-        </Pressable>
-      )}
+      {localContent.trim().length > 0 && (() => {
+        const trimmed = localContent.trim();
+        const isLong = !alwaysExpanded && (trimmed.length > 220 || trimmed.split('\n').length > 4);
+        const shownText = isLong && !expanded ? trimmed.slice(0, 220).trimEnd() + '...' : trimmed;
+        return (
+          <View>
+            <Pressable onPress={() => onOpen(post.id)}>
+              <RichPostText text={shownText} palette={palette} onOpenProfile={onOpenProfile} />
+            </Pressable>
+            {isLong && (
+              <Pressable onPress={() => setExpanded((v) => !v)} style={{ alignSelf: 'flex-start', paddingBottom: 8 }}>
+                <Text style={{ color: palette.violet, fontWeight: '700', fontSize: 13 }}>
+                  {expanded ? 'Tampilkan lebih sedikit' : 'Lihat selengkapnya'}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        );
+      })()}
 
       {/* NUVORA Pulse Interactive Poll */}
       {localPoll && localPoll.options && localPoll.options.length > 0 && (
@@ -362,7 +448,7 @@ export function PostCard({ post, palette, onReact, onBookmark, onRepost, onOpen,
           <Pressable style={[styles.optionSheet, { backgroundColor: palette.surface }]} onPress={() => {}}>
             <View style={[styles.sheetHandle, { backgroundColor: palette.border }]} />
 
-            {isOwner && (
+            {isOwner && allowPin && (
               <Pressable onPress={togglePin} style={styles.optRow}>
                 <Pin size={21} color={palette.text} />
                 <View style={{ flex: 1 }}>
@@ -633,3 +719,5 @@ const styles = StyleSheet.create({
   lightbox: { flex: 1, backgroundColor: 'rgba(4,6,12,0.95)', alignItems: 'center', justifyContent: 'center' },
   lightboxClose: { position: 'absolute', top: 48, right: 20, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
 });
+
+export const PostCard = React.memo(PostCardInner);

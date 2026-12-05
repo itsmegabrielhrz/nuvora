@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -75,7 +75,11 @@ export default function ChatDetailScreen() {
     if (!id) return;
     try {
       const res = await apiRequest<{ messages: ChatMessage[]; typing?: Array<{ display_name: string }>; chat_theme?: any }>(`/messages/${id}`);
-      setMessages(res.messages || []);
+      const serverMsgs = res.messages || [];
+      setMessages((prev) => {
+        const pending = prev.filter((m) => (m.id.startsWith('tmp_tx_') || m.id.startsWith('st_')) && !serverMsgs.some((sm) => sm.id === m.id));
+        return pending.length > 0 ? [...serverMsgs, ...pending] : serverMsgs;
+      });
       setTypingNames((res.typing || []).map((t) => t.display_name));
       if (res.chat_theme) setChatTheme(res.chat_theme);
     } catch {
@@ -85,13 +89,20 @@ export default function ChatDetailScreen() {
 
   useEffect(() => {
     loadMessages().then(() => refreshMe().catch(() => {}));
-    const timer = setInterval(loadMessages, 4000);
+    // Preload sticker packs once in background so Sticker Studio opens instantly
+    apiRequest<{ packs: any[] }>('/messages/stickers')
+      .then((res) => { if (res.packs) setStickerPacks(res.packs); })
+      .catch(() => {});
+    const timer = setInterval(loadMessages, 4500);
     return () => {
       clearInterval(timer);
       if (recTimerRef.current) clearInterval(recTimerRef.current);
       if (soundRef.current) soundRef.current.unloadAsync().catch(() => {});
     };
   }, [loadMessages, refreshMe]);
+
+  // Inverted order so FlatList opens IMMEDIATELY at the newest message at the bottom (no scroll-down delay)
+  const reversedMessages = useMemo(() => [...messages].reverse(), [messages]);
 
   const onTextChange = (val: string) => {
     setBody(val);
@@ -124,13 +135,29 @@ export default function ChatDetailScreen() {
     setBody('');
     const repId = replyTo?.id || null;
     setReplyTo(null);
+    const tempId = `tmp_tx_${Date.now()}`;
+    const optimistic: ChatMessage = {
+      id: tempId,
+      conversation_id: id,
+      sender_id: user?.id || '',
+      body: msgText,
+      attachment_url: null,
+      attachment_type: 'none',
+      created_at: new Date().toISOString(),
+      display_name: user?.display_name || 'Anda',
+      username: user?.username || 'you',
+      avatar_url: user?.avatar_url || null,
+    } as any;
+    setMessages((prev) => [...prev, optimistic]);
     try {
       const res = await apiRequest<{ message: ChatMessage }>(`/messages/${id}`, {
         method: 'POST',
-        body: { body: msgText, reply_to_id: repId },
+        body: { body: msgText, reply_to_id: repId, client_temp_id: tempId },
       });
-      setMessages((prev) => [...prev, res.message]);
+      setMessages((prev) => prev.map((m) => (m.id === tempId ? res.message : m)));
     } catch (err: any) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setBody(msgText);
       Alert.alert('Send Failed', err?.message);
     }
   };
@@ -317,16 +344,32 @@ export default function ChatDetailScreen() {
     }
   };
 
-  const sendSticker = async (stickerId: string) => {
+  const sendSticker = async (stickerId: string, previewAssetUrl?: string) => {
     if (!id) return;
     setStickerOpen(false);
+    const tempId = `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const optimistic: ChatMessage = {
+      id: tempId,
+      conversation_id: id,
+      sender_id: user?.id || '',
+      body: '',
+      attachment_type: 'sticker',
+      attachment_url: previewAssetUrl || null,
+      created_at: new Date().toISOString(),
+      display_name: user?.display_name || 'Anda',
+      username: user?.username || 'you',
+      avatar_url: user?.avatar_url || null,
+    } as any;
+    // Instant Optimistic Sticker (0ms perceived delay)
+    setMessages((prev) => [...prev, optimistic]);
     try {
       const res = await apiRequest<{ message: ChatMessage }>(`/messages/${id}`, {
         method: 'POST',
-        body: { sticker_id: stickerId, client_temp_id: `st_${Date.now()}` },
+        body: { sticker_id: stickerId, client_temp_id: tempId },
       });
-      setMessages((prev) => [...prev, res.message]);
+      setMessages((prev) => prev.map((m) => (m.id === tempId ? res.message : m)));
     } catch (err: any) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
       Alert.alert('Gagal', err?.message);
     }
   };
@@ -408,8 +451,8 @@ export default function ChatDetailScreen() {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: palette.bg }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={88}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 74}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 8, backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.border }}>
         <Text style={{ color: typingNames.length > 0 ? palette.mint : palette.muted, fontSize: 12, fontWeight: '600', flex: 1 }} numberOfLines={1}>
@@ -429,10 +472,15 @@ export default function ChatDetailScreen() {
 
       <FlatList
         ref={listRef}
-        data={messages}
+        data={reversedMessages}
+        inverted
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ padding: 14 }}
-        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={16}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
         renderItem={({ item }) => {
           const mine = item.sender_id === user?.id;
           const isDel = Boolean(item.is_deleted);
@@ -633,7 +681,7 @@ export default function ChatDetailScreen() {
             showsHorizontalScrollIndicator={false}
             renderItem={({ item: st }) => (
               <Pressable
-                onPress={() => sendSticker(st.id)}
+                onPress={() => sendSticker(st.id, String(st.asset_url || ''))}
                 style={{ width: 68, height: 68, marginRight: 8, borderRadius: 12, backgroundColor: palette.elevated, alignItems: 'center', justifyContent: 'center' }}
               >
                 {String(st.asset_url).startsWith('emoji:') ? (

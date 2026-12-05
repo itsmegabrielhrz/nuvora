@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
   Image,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -67,10 +68,46 @@ export default function HomeFeedScreen() {
   const [storyBg, setStoryBg] = useState('#8067EB');
   const [storySaving, setStorySaving] = useState(false);
 
-  // Story Viewer Modal (with Reactions & Reply to DM)
-  const [activeStory, setActiveStory] = useState<StoryItem | null>(null);
+  // Grouped Story Viewer (1 ring per author; swipe/tap to slide through multiple stories)
+  const storyGroups = useMemo(() => {
+    const map = new Map<string, { author_id: string; display_name: string; avatar_url: string | null; all_viewed: boolean; items: StoryItem[] }>();
+    for (const st of stories) {
+      let g = map.get(st.author_id);
+      if (!g) {
+        g = { author_id: st.author_id, display_name: st.display_name, avatar_url: st.avatar_url, all_viewed: true, items: [] };
+        map.set(st.author_id, g);
+      }
+      if (!st.has_viewed) g.all_viewed = false;
+      g.items.push(st);
+    }
+    return Array.from(map.values()).map((g) => ({ ...g, items: [...g.items].reverse() }));
+  }, [stories]);
+
+  const [viewerPos, setViewerPos] = useState<{ gIdx: number; sIdx: number } | null>(null);
+  const storyTouchX = useRef(0);
+  const activeGroup = viewerPos ? storyGroups[viewerPos.gIdx] || null : null;
+  const activeStory = activeGroup && viewerPos ? activeGroup.items[viewerPos.sIdx] || null : null;
   const [storyReplyText, setStoryReplyText] = useState('');
   const [sendingStoryReply, setSendingStoryReply] = useState(false);
+
+  const stepStory = useCallback((dir: 1 | -1) => {
+    setViewerPos((pos) => {
+      if (!pos) return null;
+      const grp = storyGroups[pos.gIdx];
+      if (!grp) return null;
+      if (dir === 1) {
+        if (pos.sIdx + 1 < grp.items.length) return { gIdx: pos.gIdx, sIdx: pos.sIdx + 1 };
+        if (pos.gIdx + 1 < storyGroups.length) return { gIdx: pos.gIdx + 1, sIdx: 0 };
+        return null;
+      }
+      if (pos.sIdx > 0) return { gIdx: pos.gIdx, sIdx: pos.sIdx - 1 };
+      if (pos.gIdx > 0) {
+        const prevGrp = storyGroups[pos.gIdx - 1];
+        return { gIdx: pos.gIdx - 1, sIdx: Math.max(0, (prevGrp?.items.length || 1) - 1) };
+      }
+      return pos;
+    });
+  }, [storyGroups]);
 
   const loadFeed = useCallback(
     async (showLoader = false) => {
@@ -309,6 +346,11 @@ export default function HomeFeedScreen() {
         data={posts}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 14, paddingBottom: 90 }}
+        initialNumToRender={5}
+        maxToRenderPerBatch={5}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -371,13 +413,26 @@ export default function HomeFeedScreen() {
                 </Text>
               </Pressable>
 
-              {stories.map((st) => (
-                <Pressable key={st.id} onPress={() => setActiveStory(st)} style={styles.storyItem}>
-                  <View style={[styles.storyRing, { borderColor: st.has_viewed ? palette.border : palette.mint }]}>
-                    <Avatar uri={st.avatar_url} name={st.display_name} size={52} />
+              {storyGroups.map((grp, gIdx) => (
+                <Pressable
+                  key={grp.author_id}
+                  onPress={() => {
+                    setViewerPos({ gIdx, sIdx: 0 });
+                    const first = grp.items[0];
+                    if (first) apiRequest(`/stories/${first.id}/view`, { method: 'POST' }).catch(() => {});
+                  }}
+                  style={styles.storyItem}
+                >
+                  <View style={[styles.storyRing, { borderColor: grp.all_viewed ? palette.border : palette.mint, position: 'relative' }]}>
+                    <Avatar uri={grp.avatar_url} name={grp.display_name} size={52} />
+                    {grp.items.length > 1 && (
+                      <View style={{ position: 'absolute', bottom: -2, right: -2, minWidth: 19, height: 19, borderRadius: 10, paddingHorizontal: 4, backgroundColor: palette.violet, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: palette.bg }}>
+                        <Text style={{ color: '#FFF', fontSize: 10, fontWeight: '800' }}>{grp.items.length}</Text>
+                      </View>
+                    )}
                   </View>
                   <Text style={[styles.storyName, { color: palette.text }]} numberOfLines={1}>
-                    {st.display_name}
+                    {grp.display_name}
                   </Text>
                 </Pressable>
               ))}
@@ -568,17 +623,47 @@ export default function HomeFeedScreen() {
         </View>
       </Modal>
 
-      {/* Story Viewer Modal (24h Reactions + Reply into Messages) */}
-      <Modal visible={Boolean(activeStory)} animationType="fade" transparent onRequestClose={() => setActiveStory(null)}>
+      {/* Grouped Story Viewer Modal (Swipe Left/Right + Segmented Progress Bars + Reactions & Reply) */}
+      <Modal visible={Boolean(activeStory)} animationType="fade" transparent onRequestClose={() => setViewerPos(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalSheet, { backgroundColor: '#191C28' }]}>
+            {activeGroup && viewerPos && (
+              <View style={{ flexDirection: 'row', gap: 4, marginBottom: 10 }}>
+                {activeGroup.items.map((it, idx) => (
+                  <View
+                    key={it.id}
+                    style={{
+                      flex: 1,
+                      height: 3,
+                      borderRadius: 99,
+                      backgroundColor: idx < viewerPos.sIdx ? '#FFF' : idx === viewerPos.sIdx ? palette.mint : 'rgba(255,255,255,0.28)',
+                    }}
+                  />
+                ))}
+              </View>
+            )}
             <View style={styles.modalHeader}>
-              <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 16 }}>{activeStory?.display_name}</Text>
-              <Pressable onPress={() => setActiveStory(null)}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 16 }}>{activeGroup?.display_name}</Text>
+                {activeGroup && activeGroup.items.length > 1 && viewerPos && (
+                  <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 12, fontWeight: '700' }}>
+                    {viewerPos.sIdx + 1}/{activeGroup.items.length}
+                  </Text>
+                )}
+              </View>
+              <Pressable onPress={() => setViewerPos(null)}>
                 <X size={22} color="#FFF" />
               </Pressable>
             </View>
-            <View style={{ backgroundColor: palette.violet, borderRadius: 16, padding: 14, minHeight: 220, justifyContent: 'center' }}>
+            <View
+              onTouchStart={(e) => { storyTouchX.current = e.nativeEvent.pageX; }}
+              onTouchEnd={(e) => {
+                const dx = e.nativeEvent.pageX - storyTouchX.current;
+                if (dx < -40) stepStory(1);
+                else if (dx > 40) stepStory(-1);
+              }}
+              style={{ backgroundColor: palette.violet, borderRadius: 16, padding: 14, minHeight: 240, justifyContent: 'center', position: 'relative' }}
+            >
               {activeStory?.media_url && activeStory.story_type === 'video' ? (
                 <Video source={{ uri: resolveMediaUrl(activeStory.media_url) || activeStory.media_url }} style={{ width: '100%', height: 260, borderRadius: 12 }} useNativeControls shouldPlay resizeMode={ResizeMode.CONTAIN} />
               ) : activeStory?.media_url ? (
@@ -587,6 +672,14 @@ export default function HomeFeedScreen() {
               <Text style={{ color: '#FFF', fontSize: 18, fontWeight: '600', textAlign: 'center', paddingVertical: 14 }}>
                 {activeStory?.caption || ''}
               </Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                <Pressable onPress={() => stepStory(-1)} style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 99, backgroundColor: 'rgba(0,0,0,0.35)' }}>
+                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>‹ Sebelumnya</Text>
+                </Pressable>
+                <Pressable onPress={() => stepStory(1)} style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 99, backgroundColor: 'rgba(0,0,0,0.35)' }}>
+                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>Selanjutnya ›</Text>
+                </Pressable>
+              </View>
             </View>
 
             {/* Quick Story Reactions */}

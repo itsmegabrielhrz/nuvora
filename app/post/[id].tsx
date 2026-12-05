@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -40,12 +41,41 @@ function buildCommentMedia(asset: ImagePicker.ImagePickerAsset): PickedCommentMe
   return { uri, name: 'comment.jpg', type: 'image/jpeg' };
 }
 
+const CM_URL_RE = /((?:https?:\/\/|www\.)[^\s]+)/gi;
+
+function CommentRichText({ text, color, linkColor, fontSize = 14 }: { text: string; color: string; linkColor: string; fontSize?: number }) {
+  const parts = text.split(CM_URL_RE);
+  return (
+    <Text style={{ color, fontSize, marginTop: 3 }}>
+      {parts.map((part, idx) => {
+        if (!part) return null;
+        if (/^(?:https?:\/\/|www\.)/i.test(part)) {
+          const clean = part.replace(/[.,!?;:\)\]]+$/, '');
+          const trail = part.slice(clean.length);
+          const url = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+          return (
+            <React.Fragment key={idx}>
+              <Text style={{ color: linkColor, textDecorationLine: 'underline' }} onPress={() => Linking.openURL(url).catch(() => {})}>
+                {clean}
+              </Text>
+              {trail}
+            </React.Fragment>
+          );
+        }
+        return <React.Fragment key={idx}>{part}</React.Fragment>;
+      })}
+    </Text>
+  );
+}
+
 export default function PostDetailScreen() {
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const postId = Array.isArray(params.id) ? params.id[0] : params.id;
-  const { theme, setPickerActive } = useAppStore();
+  const { user, theme, setPickerActive } = useAppStore();
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
+  const inputRef = useRef<TextInput>(null);
+  const scrollRef = useRef<ScrollView>(null);
 
   const [post, setPost] = useState<PostItem | null>(null);
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -102,30 +132,62 @@ export default function PostDetailScreen() {
   };
 
   const sendComment = async () => {
-    if ((!text.trim() && !commentMedia) || !postId || sending) return;
+    const cleanText = text.trim();
+    if ((!cleanText && !commentMedia) || !postId || sending) return;
+    const activeMedia = commentMedia;
+    const activeReply = replyTarget;
+
+    // Instant Optimistic UI — append comment immediately without screen reload
+    const tempId = `tmp_${Date.now()}`;
+    const optimistic: CommentItem = {
+      id: tempId,
+      post_id: postId,
+      author_id: user?.id || '',
+      parent_id: activeReply?.parentId || null,
+      content: cleanText,
+      media_url: activeMedia?.uri || null,
+      created_at: new Date().toISOString(),
+      username: user?.username || 'you',
+      display_name: user?.display_name || 'Anda',
+      avatar_url: user?.avatar_url || null,
+      is_verified: user?.is_verified || 0,
+      name_color: user?.name_color || null,
+      name_gradient: user?.name_gradient || null,
+      name_font: user?.name_font || null,
+      name_effect: user?.name_effect || null,
+    };
+    setComments((prev) => [...prev, optimistic]);
+    setPost((p) => (p ? { ...p, comments_count: (p.comments_count || 0) + 1 } : p));
+    setText('');
+    setCommentMedia(null);
+    setReplyTarget(null);
     setSending(true);
+
     try {
-      if (commentMedia) {
+      let res: any;
+      if (activeMedia) {
         const fd = new FormData();
-        fd.append('content', text.trim());
-        if (replyTarget?.parentId) fd.append('parent_id', replyTarget.parentId);
-        fd.append('media', commentMedia as any);
-        await apiRequest(`/posts/${encodeURIComponent(postId)}/comments`, {
+        fd.append('content', cleanText);
+        if (activeReply?.parentId) fd.append('parent_id', activeReply.parentId);
+        fd.append('media', activeMedia as any);
+        res = await apiRequest(`/posts/${encodeURIComponent(postId)}/comments`, {
           method: 'POST',
           body: fd,
           isMultipart: true,
         });
       } else {
-        await apiRequest(`/posts/${encodeURIComponent(postId)}/comments`, {
+        res = await apiRequest(`/posts/${encodeURIComponent(postId)}/comments`, {
           method: 'POST',
-          body: { content: text.trim(), parent_id: replyTarget?.parentId || null },
+          body: { content: cleanText, parent_id: activeReply?.parentId || null },
         });
       }
-      setText('');
-      setCommentMedia(null);
-      setReplyTarget(null);
-      load();
+      if (res?.comment) {
+        setComments((prev) => prev.map((c) => (c.id === tempId ? res.comment : c)));
+      }
     } catch (err: any) {
+      setComments((prev) => prev.filter((c) => c.id !== tempId));
+      setPost((p) => (p ? { ...p, comments_count: Math.max(0, (p.comments_count || 1) - 1) } : p));
+      setText(cleanText);
       Alert.alert('Error', err?.message || 'Unable to post comment.');
     } finally {
       setSending(false);
@@ -166,13 +228,14 @@ export default function PostDetailScreen() {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: palette.bg }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={88}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 74}
     >
-      <ScrollView contentContainerStyle={{ padding: 14 }}>
+      <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 14 }} keyboardShouldPersistTaps="handled">
         <PostCard
           post={post}
           palette={palette}
+          alwaysExpanded
           onReact={async (pid, type) => {
             const res = await apiRequest(`/posts/${pid}/react`, { method: 'POST', body: { type } });
             setPost((p) => (p ? { ...p, user_reaction: res.reaction.active, reactions_count: res.reaction.count } : p));
@@ -215,14 +278,17 @@ export default function PostDetailScreen() {
                       />
                       {Boolean(cm.is_verified) && <BadgeCheck size={14} color={palette.mint} />}
                     </Pressable>
-                    {cm.content ? <Text style={{ color: palette.text, marginTop: 3 }}>{cm.content}</Text> : null}
+                    {cm.content ? <CommentRichText text={cm.content} color={palette.text} linkColor={palette.mint} /> : null}
                     {cmMediaUrl ? (
                       <Pressable onPress={() => setViewerImg(cmMediaUrl)} style={{ marginTop: 6 }}>
                         <Image source={{ uri: cmMediaUrl }} style={styles.commentImg} resizeMode="cover" />
                       </Pressable>
                     ) : null}
                     <Pressable
-                      onPress={() => setReplyTarget({ parentId: cm.id, displayName: cm.display_name })}
+                      onPress={() => {
+                        setReplyTarget({ parentId: cm.id, displayName: cm.display_name });
+                        inputRef.current?.focus();
+                      }}
                       style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 }}
                     >
                       <Reply size={13} color={palette.violet} />
@@ -254,7 +320,7 @@ export default function PostDetailScreen() {
                               />
                               {Boolean(rep.is_verified) && <BadgeCheck size={13} color={palette.mint} />}
                             </Pressable>
-                            {rep.content ? <Text style={{ color: palette.text, fontSize: 13, marginTop: 2 }}>{rep.content}</Text> : null}
+                            {rep.content ? <CommentRichText text={rep.content} color={palette.text} linkColor={palette.mint} fontSize={13} /> : null}
                             {repMediaUrl ? (
                               <Pressable onPress={() => setViewerImg(repMediaUrl)} style={{ marginTop: 5 }}>
                                 <Image source={{ uri: repMediaUrl }} style={styles.replyImg} resizeMode="cover" />
@@ -314,6 +380,7 @@ export default function PostDetailScreen() {
           <ImageIcon size={18} color={commentMedia ? palette.violet : palette.text} />
         </Pressable>
         <TextInput
+          ref={inputRef}
           value={text}
           onChangeText={setText}
           multiline

@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,7 +14,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { BadgeCheck, Crown, Flag, Mail, Search, Settings, Shield, SlidersHorizontal, Users, X } from 'lucide-react-native';
+import { BadgeCheck, Crown, Flag, Globe, Mail, Search, Settings, Shield, SlidersHorizontal, Users, X } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { useAppStore } from '@/store/useAppStore';
@@ -57,6 +59,14 @@ export default function MobileAdminPanelScreen() {
   const [smtpTestTo, setSmtpTestTo] = useState(user?.email || '');
   const [testingSmtp, setTestingSmtp] = useState(false);
 
+  // SEO & Google Indexing State
+  const [seoTitle, setSeoTitle] = useState('NUVORA — Your world. Your connections.');
+  const [seoDesc, setSeoDesc] = useState('');
+  const [seoKeywords, setSeoKeywords] = useState('nuvora, social media, komunitas');
+  const [seoCanonical, setSeoCanonical] = useState('https://mierunai.dev');
+  const [seoGoogleVer, setSeoGoogleVer] = useState('');
+  const [seoRobots, setSeoRobots] = useState<'index, follow' | 'noindex, nofollow'>('index, follow');
+
   // Manage User Subscription Modal
   const [subTarget, setSubTarget] = useState<any | null>(null);
   const [subPlan, setSubPlan] = useState<'free' | 'plus' | 'creator'>('plus');
@@ -95,6 +105,12 @@ export default function MobileAdminPanelScreen() {
         setSmtpUser(res.settings.smtp_username || '');
         setSmtpFromEmail(res.settings.smtp_from_email || '');
         setSmtpFromName(res.settings.smtp_from_name || 'NUVORA');
+        setSeoTitle(res.settings.seo_site_title || 'NUVORA — Your world. Your connections.');
+        setSeoDesc(res.settings.seo_meta_description || '');
+        setSeoKeywords(res.settings.seo_meta_keywords || '');
+        setSeoCanonical(res.settings.seo_canonical_url || 'https://mierunai.dev');
+        setSeoGoogleVer(res.settings.seo_google_verification || '');
+        setSeoRobots(res.settings.seo_robots_index === 'noindex, nofollow' ? 'noindex, nofollow' : 'index, follow');
       }
     } catch (err: any) {
       Alert.alert('Admin Access', err?.message || 'Tidak dapat memuat Admin Panel.');
@@ -226,9 +242,16 @@ export default function MobileAdminPanelScreen() {
           smtp_password: smtpPass,
           smtp_from_email: smtpFromEmail.trim(),
           smtp_from_name: smtpFromName.trim() || 'NUVORA',
+          seo_site_title: seoTitle.trim(),
+          seo_meta_description: seoDesc.trim(),
+          seo_meta_keywords: seoKeywords.trim(),
+          seo_canonical_url: seoCanonical.trim() || 'https://mierunai.dev',
+          seo_google_verification: seoGoogleVer.trim(),
+          seo_robots_index: seoRobots,
         },
       });
       setSmtpPass('');
+      Alert.alert('Tersimpan', 'Pengaturan Sistem, SMTP & SEO berhasil disimpan.');
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }
@@ -251,31 +274,44 @@ export default function MobileAdminPanelScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: palette.bg }}>
-      {/* Admin Tab Switcher */}
-      <View style={[styles.tabBar, { backgroundColor: palette.surface, borderBottomColor: palette.border }]}>
-        {[
-          ['overview', 'Overview', Shield],
-          ['users', 'Users', Users],
-          ['reports', `Reports (${reports.length})`, Flag],
-          ['system', 'System', Settings],
-        ].map(([k, lbl, Icon]: any) => {
-          const active = tab === k;
-          return (
-            <Pressable
-              key={k}
-              onPress={() => setTab(k)}
-              style={[styles.tabBtn, active && { backgroundColor: palette.violetSoft }]}
-            >
-              <Icon size={14} color={active ? palette.violet : palette.muted} />
-              <Text style={{ color: active ? palette.violet : palette.muted, fontWeight: '700', fontSize: 12 }}>{lbl}</Text>
-            </Pressable>
-          );
-        })}
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: palette.bg }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 64}
+    >
+      {/* Responsive Horizontally Scrollable Admin Tab Switcher */}
+      <View style={{ backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.border }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 10, paddingVertical: 8, gap: 6, alignItems: 'center' }}
+        >
+          {[
+            ['overview', 'Overview', Shield],
+            ['users', 'Users', Users],
+            ['reports', `Reports (${reports.length})`, Flag],
+            ['system', 'System & SEO', Settings],
+          ].map(([k, lbl, Icon]: any) => {
+            const active = tab === k;
+            return (
+              <Pressable
+                key={k}
+                onPress={() => setTab(k)}
+                style={[styles.tabBtn, active && { backgroundColor: palette.violetSoft }]}
+              >
+                <Icon size={14} color={active ? palette.violet : palette.muted} />
+                <Text style={{ color: active ? palette.violet : palette.muted, fontWeight: '700', fontSize: 12.5 }}>{lbl}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <ScrollView
-        contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 14, paddingBottom: 70 }}
+        keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load(q)} tintColor={palette.violet} />}
       >
         {loading && !stats.version ? (
@@ -465,7 +501,7 @@ export default function MobileAdminPanelScreen() {
               <TextInput value={smtpFromName} onChangeText={setSmtpFromName} placeholder="NUVORA" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
 
               <Pressable onPress={saveSettings} style={[styles.saveBtn, { backgroundColor: palette.violet }]}>
-                <Text style={{ color: '#FFF', fontWeight: '800' }}>Simpan Pengaturan &amp; SMTP</Text>
+                <Text style={{ color: '#FFF', fontWeight: '800' }}>Simpan Pengaturan, SMTP &amp; SEO</Text>
               </Pressable>
 
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
@@ -486,6 +522,37 @@ export default function MobileAdminPanelScreen() {
                 </Pressable>
               </View>
             </View>
+
+            <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                <Globe size={17} color={palette.violet} />
+                <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>SEO &amp; Google Search Console</Text>
+              </View>
+              <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 4 }}>SEO Site Title</Text>
+              <TextInput value={seoTitle} onChangeText={setSeoTitle} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>Meta Description (Google)</Text>
+              <TextInput value={seoDesc} onChangeText={setSeoDesc} multiline placeholder="Deskripsi singkat website..." placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, minHeight: 62, textAlignVertical: 'top' }]} />
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>Meta Keywords</Text>
+              <TextInput value={seoKeywords} onChangeText={setSeoKeywords} placeholder="nuvora, media sosial, komunitas" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>Canonical Base URL</Text>
+              <TextInput value={seoCanonical} onChangeText={setSeoCanonical} autoCapitalize="none" placeholder="https://mierunai.dev" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>Google Site Verification Code</Text>
+              <TextInput value={seoGoogleVer} onChangeText={setSeoGoogleVer} autoCapitalize="none" placeholder="Kode google-site-verification" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>Izinkan Google Indexing (index, follow)</Text>
+                <Switch
+                  value={seoRobots === 'index, follow'}
+                  onValueChange={(v) => setSeoRobots(v ? 'index, follow' : 'noindex, nofollow')}
+                  trackColor={{ true: palette.mint }}
+                />
+              </View>
+              <Text style={{ color: palette.muted, fontSize: 11.5, marginTop: 8 }}>
+                Sitemap aktif: https://mierunai.dev/sitemap.xml · Robots: /robots.txt
+              </Text>
+              <Pressable onPress={saveSettings} style={[styles.saveBtn, { backgroundColor: palette.violet }]}>
+                <Text style={{ color: '#FFF', fontWeight: '800' }}>Simpan Pengaturan SEO</Text>
+              </Pressable>
+            </View>
           </>
         )}
       </ScrollView>
@@ -503,7 +570,7 @@ export default function MobileAdminPanelScreen() {
                 <X size={22} color={palette.muted} />
               </Pressable>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
               <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 4 }}>Display Name</Text>
               <TextInput value={euDisplayName} onChangeText={setEuDisplayName} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
 
@@ -645,7 +712,7 @@ export default function MobileAdminPanelScreen() {
           </Pressable>
         </Pressable>
       </Modal>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
