@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+      - '[A-Z]*'
   workflow_dispatch:
     inputs:
       nuvora_url:
@@ -28,9 +29,9 @@ on:
           - 'arm64-v8a,armeabi-v7a'
           - 'all'
       release_version:
-        description: 'Publikasikan ke GitHub Release? Isi nomor versi (mis. 1.9.0), kosongkan jika hanya build biasa'
+        description: 'Nama versi unik untuk GitHub Release (contoh: KuroFrost, StarPulse) — kosongkan jika hanya build biasa'
         required: false
-        default: '1.9.0'
+        default: 'KuroFrost'
 
 permissions:
   contents: write
@@ -70,31 +71,49 @@ jobs:
           REL_VER="${{ inputs.release_version }}"
           PUBLISH="false"
           if [ -n "$REL_VER" ]; then
-            VERSION="${REL_VER#v}"
+            VERSION="$REL_VER"
             PUBLISH="true"
-          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/v}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/}"
             PUBLISH="true"
           else
-            VERSION=$(node -p "require('./package.json').version")
+            VERSION=$(node -p "require('./package.json').nuvoraVersionName || require('./app.json').expo?.extra?.versionName || require('./package.json').version")
           fi
 
-          VERSION_CODE=$(node -e "const p='${VERSION}'.split('.').map(n=>parseInt(n,10)||0); console.log((p[0]||1)*10000 + (p[1]||0)*100 + (p[2]||0));")
-          APK_NAME="NUVORA-v${VERSION}.apk"
+          # Strip leading v ONLY if numeric semver (e.g. v1.9.0 -> 1.9.0), preserve unique codenames (e.g. KuroFrost)
+          IS_NUMERIC=$(node -e "const v=process.argv[1].replace(/^v(?=\d)/i,''); console.log(/^\d+\.\d+/.test(v) ? '1' : '0');" "$VERSION")
+          if [ "$IS_NUMERIC" = "1" ]; then
+            VERSION="${VERSION#v}"
+            EXPO_SEMVER="$VERSION"
+            VERSION_CODE=$(node -e "const p=process.argv[1].split('.').map(n=>parseInt(n,10)||0); console.log((p[0]||1)*10000 + (p[1]||0)*100 + (p[2]||0));" "$VERSION")
+            APK_NAME="NUVORA-v${VERSION}.apk"
+            TAG_NAME="v${VERSION}"
+            RELEASE_TITLE="NUVORA v${VERSION}"
+          else
+            EXPO_SEMVER=$(node -p "require('./package.json').version || '2.0.0'")
+            VERSION_CODE=$(node -e "const base=Number(require('./app.json').expo?.android?.versionCode || 20000); const run=parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10) || 0; console.log(base + run);")
+            APK_NAME="NUVORA-${VERSION}.apk"
+            TAG_NAME="${VERSION}"
+            RELEASE_TITLE="NUVORA ${VERSION}"
+          fi
 
           echo "api_url=${API_URL}" >> $GITHUB_OUTPUT
           echo "update_url=${UPDATE_URL}" >> $GITHUB_OUTPUT
           echo "target_abi=${TARGET_ABI}" >> $GITHUB_OUTPUT
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "expo_semver=${EXPO_SEMVER}" >> $GITHUB_OUTPUT
           echo "version_code=${VERSION_CODE}" >> $GITHUB_OUTPUT
           echo "apk_name=${APK_NAME}" >> $GITHUB_OUTPUT
+          echo "tag_name=${TAG_NAME}" >> $GITHUB_OUTPUT
+          echo "release_title=${RELEASE_TITLE}" >> $GITHUB_OUTPUT
           echo "publish=${PUBLISH}" >> $GITHUB_OUTPUT
 
-          echo "Building ${APK_NAME} (versionCode=${VERSION_CODE}, abi=${TARGET_ABI}, publish=${PUBLISH})"
+          echo "Building ${APK_NAME} (codename=${VERSION}, semver=${EXPO_SEMVER}, versionCode=${VERSION_CODE}, abi=${TARGET_ABI}, publish=${PUBLISH})"
 
       - name: Sync app.json with Version & URLs
         env:
           BUILD_VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_EXPO_SEMVER: ${{ steps.meta.outputs.expo_semver }}
           BUILD_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
           BUILD_API_URL: ${{ steps.meta.outputs.api_url }}
           BUILD_UPDATE_URL: ${{ steps.meta.outputs.update_url }}
@@ -102,11 +121,12 @@ jobs:
           node -e "
             const fs = require('fs');
             const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-            cfg.expo.version = process.env.BUILD_VERSION;
+            cfg.expo.version = process.env.BUILD_EXPO_SEMVER || '2.0.0';
             cfg.expo.jsEngine = 'hermes';
             cfg.expo.android = cfg.expo.android || {};
-            cfg.expo.android.versionCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 10900;
+            cfg.expo.android.versionCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 20000;
             cfg.expo.extra = cfg.expo.extra || {};
+            cfg.expo.extra.versionName = process.env.BUILD_VERSION || 'KuroFrost';
             cfg.expo.extra.apiUrl = process.env.BUILD_API_URL;
             cfg.expo.extra.updateUrl = process.env.BUILD_UPDATE_URL;
             fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2) + '\n');
@@ -132,6 +152,7 @@ jobs:
       - name: Optimize Android APK Size & Enable Native Animated GIF (R8 Full Mode, resConfigs, Fresco GIF)
         env:
           TARGET_ABI: ${{ steps.meta.outputs.target_abi }}
+          BUILD_VERSION: ${{ steps.meta.outputs.version }}
         run: |
           node -e "
             const fs = require('fs');
@@ -156,9 +177,15 @@ jobs:
             setProp('expo.useLegacyPackaging', 'true');
             fs.writeFileSync(gpPath, gp);
 
-            // 2. Patch android/app/build.gradle: resConfigs, compressed jniLibs, strip META-INF bloat, disable dependenciesInfo, add Fresco animated-gif
+            // 2. Patch android/app/build.gradle: unique versionName, resConfigs, compressed jniLibs, strip META-INF bloat, disable dependenciesInfo, add Fresco animated-gif
             const bgPath = 'android/app/build.gradle';
             let bg = fs.readFileSync(bgPath, 'utf8');
+
+            // Set Android APK versionName to unique codename (e.g. KuroFrost)
+            if (process.env.BUILD_VERSION) {
+              const safeVer = process.env.BUILD_VERSION.replace(/\"/g, '');
+              bg = bg.replace(/versionName\s+\"[^\"]+\"/, 'versionName \"' + safeVer + '\"');
+            }
 
             // Strip 70+ unused AndroidX/ExoPlayer locale folders (keep English + Indonesian)
             if (!bg.includes('resConfigs')) {
@@ -240,7 +267,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --max-workers=2 --stacktrace
 
-      - name: Rename APK to NUVORA-vX.Y.Z.apk & Report Size
+      - name: Rename APK & Report Size
         run: |
           mkdir -p release-out
           SRC=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
@@ -255,24 +282,25 @@ jobs:
         if: steps.meta.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.meta.outputs.version }}
-          name: NUVORA v${{ steps.meta.outputs.version }}
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: ${{ steps.meta.outputs.release_title }}
           make_latest: true
           body: |
             <!-- version_code: ${{ steps.meta.outputs.version_code }} -->
-            ### NUVORA v${{ steps.meta.outputs.version }} (Ultra-Lightweight Native Android APK)
-            - Perbaikan Reels: tap sekali untuk Jeda/Putar (Stop/Play), double tap untuk Like, dan menu titik 3 terpadu (Edit, Ubah Visibilitas, Arsip, Hapus)
-            - Admin Panel langsung di dalam aplikasi APK (Overview, Users, Reports, System)
-            - Dukungan Foto Profil & Cover GIF animasi penuh (Fresco animated-gif + upload tanpa crop)
-            - Display Name Style Studio untuk NUVORA Plus & Creator Pro (edit warna, 6 style font & 8 gradient mewah yang tampil di feed, komentar, reels, profil, dan chat)
-            - Ukuran APK makin ramping (R8 Full Mode, resConfigs en/id, strip META-INF/kotlin bloat, compressed jniLibs, arm64-v8a)
-            - Perbaikan build iOS Expo EAS (Node.js 22 + packager npm)
+            ### ${{ steps.meta.outputs.release_title }} (Edisi Khusus — Native Android APK)
+            - Sistem penamaan versi unik per rilis (**${{ steps.meta.outputs.version }}**)
+            - **12 Tema + Interactive Draggable Shimeji** (Gratis: Cartoon Dark, Winter, Cyber, Cartoon, Mochi Neko · Eksklusif Plus/Pro: **Kuromi Real Sprite**, Cinnamoroll, Pikachu, Miku Teal) — bisa berjalan, melompat, merespons tap, dan digeser ke seluruh layar!
+            - **Display Name Animation Effects** (Shimmer, Bounce, Glow, Rainbow, Float, Glitch) di seluruh aplikasi
+            - **Saklar ON/OFF** individual untuk Interactive Shimeji, Emoji Burst FX, dan Animasi Nama di Pengaturan
+            - **Direct In-App Auto-Update**: download APK dengan progres % langsung di dalam aplikasi lalu buka Package Installer Android otomatis
+            - **Notifikasi Real-Time Background**: sinkronisasi background OS + channel prioritas tinggi (`nuvora-realtime`) + Expo Push
+            - **Buat Status Langsung dari Halaman Profil** + perbaikan opsi **Hapus Reel** untuk pemilik & Admin/Moderator
           files: |
             release-out/${{ steps.meta.outputs.apk_name }}
 
       - name: Upload Backup Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NUVORA-v${{ steps.meta.outputs.version }}-apk
+          name: NUVORA-${{ steps.meta.outputs.version }}-apk
           path: release-out/${{ steps.meta.outputs.apk_name }}
           retention-days: 14
