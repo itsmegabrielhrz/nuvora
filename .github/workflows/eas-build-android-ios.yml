@@ -31,7 +31,7 @@ on:
       release_version:
         description: 'Nama versi rilis NUVORA (contoh: KuroFrost 1.1)'
         required: false
-        default: 'KuroFrost 1.1'
+        default: 'KuroFrost 2.0'
       expo_account:
         description: 'Akun Expo/EAS (contoh: gabrielhrz atau gabrielhrzs-team)'
         required: false
@@ -81,7 +81,7 @@ jobs:
             const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
             const baseUrl = (process.env.NUVORA_URL || 'https://mierunai.dev').replace(/\/+$/, '');
             cfg.expo.owner = process.env.EXPO_ACCOUNT || cfg.expo.owner || 'gabrielhrz';
-            cfg.expo.version = pkg.version || cfg.expo.version || '2.1.0';
+            cfg.expo.version = pkg.version || cfg.expo.version || '2.2.0';
             cfg.expo.jsEngine = 'hermes';
             cfg.expo.extra = cfg.expo.extra || {};
             cfg.expo.extra.versionName = process.env.RELEASE_VERSION || pkg.nuvoraVersionName || 'KuroFrost 1.1';

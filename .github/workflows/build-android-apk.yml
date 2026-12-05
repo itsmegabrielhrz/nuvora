@@ -31,7 +31,7 @@ on:
       release_version:
         description: 'Nama versi unik untuk GitHub Release (contoh: KuroFrost 1.1, StarPulse) — kosongkan jika hanya build biasa'
         required: false
-        default: 'KuroFrost 1.1'
+        default: 'KuroFrost 2.0'
 
 permissions:
   contents: write
@@ -91,7 +91,7 @@ jobs:
             TAG_NAME="${SAFE_TAG}"
             RELEASE_TITLE="NUVORA v${VERSION}"
           else
-            EXPO_SEMVER=$(node -p "require('./package.json').version || '2.1.0'")
+            EXPO_SEMVER=$(node -p "require('./package.json').version || '2.2.0'")
             VERSION_CODE=$(node -e "const base=Number(require('./app.json').expo?.android?.versionCode || 20100); const run=parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10) || 0; console.log(base + run);")
             # Sanitize spaces/special chars for Git tag & APK filename (e.g. "KuroFrost 1.1" -> "KuroFrost-1.1")
             SAFE_TAG=$(node -e "const s=process.argv[1].trim().replace(/\s+/g,'-').replace(/[^A-Za-z0-9._-]/g,''); console.log(s || 'KuroFrost-1.1');" "$VERSION")
@@ -124,12 +124,12 @@ jobs:
           node -e "
             const fs = require('fs');
             const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-            cfg.expo.version = process.env.BUILD_EXPO_SEMVER || '2.1.0';
+            cfg.expo.version = process.env.BUILD_EXPO_SEMVER || '2.2.0';
             cfg.expo.jsEngine = 'hermes';
             cfg.expo.android = cfg.expo.android || {};
             cfg.expo.android.versionCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 20100;
             cfg.expo.extra = cfg.expo.extra || {};
-            cfg.expo.extra.versionName = process.env.BUILD_VERSION || 'KuroFrost 1.1';
+            cfg.expo.extra.versionName = process.env.BUILD_VERSION || 'KuroFrost 2.0';
             cfg.expo.extra.apiUrl = process.env.BUILD_API_URL;
             cfg.expo.extra.updateUrl = process.env.BUILD_UPDATE_URL;
             fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2) + '\n');
