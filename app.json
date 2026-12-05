@@ -21,6 +21,7 @@
         "applinks:mierunai.dev"
       ],
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "CADisableMinimumFrameDurationOnPhone": true,
         "NSCameraUsageDescription": "NUVORA uses your camera for live streaming, stories, and photos.",
         "NSMicrophoneUsageDescription": "NUVORA uses your microphone for voice notes and live streaming.",
