@@ -345,7 +345,7 @@ export default function HomeFeedScreen() {
         ref={listRef}
         data={posts}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ padding: 14, paddingBottom: 90 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
         initialNumToRender={5}
         maxToRenderPerBatch={5}
         windowSize={5}
@@ -725,27 +725,27 @@ export default function HomeFeedScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  tabsRow: { flexDirection: 'row', gap: 6 },
-  pill: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: Radius.pill, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  iconBtn: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  storiesRow: { marginBottom: 12 },
-  storyItem: { width: 74, alignItems: 'center', marginRight: 10 },
-  storyRing: { padding: 3, borderRadius: 99, borderWidth: 2.5, marginBottom: 5 },
+  tabsRow: { flexDirection: 'row', gap: 8 },
+  pill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.sm, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  iconBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  storiesRow: { marginBottom: 16 },
+  storyItem: { width: 76, alignItems: 'center', marginRight: 12 },
+  storyRing: { padding: 4, borderRadius: 999, borderWidth: 2, marginBottom: 4 },
   addStoryCircle: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  storyName: { fontSize: 11, fontWeight: '600' },
-  quickCompose: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: Radius.lg, borderWidth: 1, marginBottom: 14 },
+  storyName: { fontSize: 12, fontWeight: '600' },
+  quickCompose: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: Radius.lg, borderWidth: 1, marginBottom: 16 },
   emptyBox: { padding: 32, borderRadius: Radius.lg, borderWidth: 1, borderStyle: 'dashed', marginTop: 12 },
-  fbModal: { flex: 1, paddingTop: 42 },
-  fbHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, borderBottomWidth: 1 },
+  fbModal: { flex: 1, paddingTop: 44 },
+  fbHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1 },
   fbFooter: { padding: 16, borderTopWidth: 1 },
-  audiencePill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: Radius.pill, marginTop: 3 },
-  fbPreviewCard: { position: 'relative', borderRadius: Radius.md, overflow: 'hidden', backgroundColor: '#000' },
-  fbPreviewImg: { width: '100%', height: 270 },
-  fbOverlayTop: { position: 'absolute', top: 10, left: 10, right: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  fbOverlayChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(17,19,27,0.82)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.md },
-  fbOverlayIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(17,19,27,0.82)', alignItems: 'center', justifyContent: 'center' },
-  publishBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 9, borderRadius: Radius.pill },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(10,12,20,0.75)', justifyContent: 'flex-end' },
-  modalSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  audiencePill: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 4, borderRadius: Radius.sm, marginTop: 4 },
+  fbPreviewCard: { position: 'relative', borderRadius: Radius.md, overflow: 'hidden', backgroundColor: '#0C0E13' },
+  fbPreviewImg: { width: '100%', height: 272 },
+  fbOverlayTop: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  fbOverlayChip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(12,14,19,0.82)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.sm },
+  fbOverlayIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(12,14,19,0.82)', alignItems: 'center', justifyContent: 'center' },
+  publishBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8, borderRadius: Radius.sm },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(9,11,16,0.72)', justifyContent: 'flex-end' },
+  modalSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20 },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
 });

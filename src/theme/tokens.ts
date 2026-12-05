@@ -18,23 +18,25 @@ export const PAID_THEMES: ThemePreference[] = ['kuromi', 'cinnamoroll', 'pikachu
 export const SHIMEJI_THEMES: ThemePreference[] = ['kuromi', 'neko', 'cinnamoroll', 'pikachu', 'hatsune', 'winter', 'cartoon', 'cartoon_dark', 'cyber'];
 
 export const BrandColors = {
-  midnight: '#11131B',
-  surfaceDark: '#202432',
-  surfaceDarkElevated: '#282D3F',
-  violet: '#8067EB',
-  violetSoft: 'rgba(128, 103, 235, 0.16)',
-  mint: '#48D9C1',
-  mintSoft: 'rgba(72, 217, 193, 0.16)',
-  lightBg: '#F7F7FB',
+  midnight: '#0A0A0A',
+  surfaceDark: '#141416',
+  surfaceDarkElevated: '#1E1E22',
+  violet: '#5B5BD6',
+  violetDark: '#7C7CE8',
+  violetSoft: 'rgba(91, 91, 214, 0.14)',
+  mint: '#0F9D8A',
+  mintDark: '#38C9B5',
+  mintSoft: 'rgba(15, 157, 138, 0.14)',
+  lightBg: '#FAFAFA',
   lightSurface: '#FFFFFF',
-  lightElevated: '#EFEFF6',
-  textDark: '#191A23',
-  textLight: '#F5F5FA',
-  mutedDark: '#A7AABC',
-  mutedLight: '#63687E',
-  danger: '#EF4444',
-  dangerSoft: 'rgba(239, 68, 68, 0.14)',
-  success: '#22C55E',
+  lightElevated: '#F2F2F4',
+  textDark: '#101010',
+  textLight: '#F3F5F7',
+  mutedDark: '#8E8E98',
+  mutedLight: '#68686E',
+  danger: '#DC2626',
+  dangerSoft: 'rgba(220, 38, 38, 0.12)',
+  success: '#16A34A',
 } as const;
 
 export const THEME_OPTIONS: Array<{
@@ -287,14 +289,14 @@ export function resolvePalette(pref: ThemePreference, systemScheme: 'dark' | 'li
     elevated: BrandColors.surfaceDarkElevated,
     text: BrandColors.textLight,
     muted: BrandColors.mutedDark,
-    border: 'rgba(245, 245, 250, 0.1)',
-    violet: BrandColors.violet,
-    violetSoft: BrandColors.violetSoft,
-    mint: BrandColors.mint,
-    mintSoft: BrandColors.mintSoft,
-    danger: BrandColors.danger,
-    dangerSoft: BrandColors.dangerSoft,
-    success: BrandColors.success,
+    border: 'rgba(242, 244, 248, 0.09)',
+    violet: BrandColors.violetDark,
+    violetSoft: 'rgba(112, 112, 232, 0.16)',
+    mint: BrandColors.mintDark,
+    mintSoft: 'rgba(56, 201, 181, 0.14)',
+    danger: '#F87171',
+    dangerSoft: 'rgba(248, 113, 113, 0.14)',
+    success: '#22C55E',
   };
 }
 
@@ -303,9 +305,28 @@ export function useNuvoraTheme(pref: ThemePreference): ThemePalette {
   return resolvePalette(pref, sys);
 }
 
+export const Spacing = {
+  xs: 4,
+  sm: 8,
+  md: 12,
+  base: 16,
+  lg: 20,
+  xl: 24,
+  xxl: 32,
+} as const;
+
+export const FontSize = {
+  xs: 12,
+  sm: 14,
+  base: 16,
+  lg: 18,
+  xl: 20,
+  xxl: 24,
+} as const;
+
 export const Radius = {
   sm: 8,
-  md: 14,
-  lg: 20,
+  md: 12,
+  lg: 16,
   pill: 999,
 } as const;

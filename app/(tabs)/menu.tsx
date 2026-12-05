@@ -63,7 +63,7 @@ export default function MenuHubScreen() {
 
   return (
     <SwipeTabView currentIndex={3}>
-      <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
+      <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         {/* Profile Shortcut Card */}
         <Pressable
           onPress={() => router.push('/(tabs)/profile')}
@@ -153,8 +153,8 @@ export default function MenuHubScreen() {
 }
 
 const styles = StyleSheet.create({
-  profileCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: Radius.lg, borderWidth: 1, marginBottom: 14 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: { width: '48.3%', padding: 14, borderRadius: Radius.lg, borderWidth: 1 },
-  logoutBtn: { marginTop: 18, paddingVertical: 14, borderRadius: Radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  profileCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: Radius.lg, borderWidth: 1, marginBottom: 16 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  tile: { width: '48%', padding: 16, borderRadius: Radius.lg, borderWidth: 1 },
+  logoutBtn: { marginTop: 20, paddingVertical: 12, borderRadius: Radius.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
 });

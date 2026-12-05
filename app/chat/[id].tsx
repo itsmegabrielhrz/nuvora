@@ -574,7 +574,7 @@ export default function ChatDetailScreen() {
                     fontSize={11}
                     fontWeight="700"
                   />
-                  {!isDel && item.is_pinned ? <Text style={{ fontSize: 10 }}>📌</Text> : null}
+                  {!isDel && item.is_pinned ? <Pin size={12} color={palette.mint} /> : null}
                   {!isDel && item.is_edited ? (
                     <Text style={{ color: mine && !isSt ? 'rgba(255,255,255,0.75)' : palette.muted, fontSize: 11 }}>· (edited)</Text>
                   ) : null}

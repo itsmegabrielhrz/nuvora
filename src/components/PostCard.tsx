@@ -351,7 +351,7 @@ const PostCardInner = function PostCard({
       )}
 
       {post.media && post.media.length > 0 && (
-        <View style={styles.mediaWrap}>
+        <View style={[styles.mediaWrap, { backgroundColor: palette.elevated, borderColor: palette.border }]}>
           {post.media.map((m) => {
             const mediaUrl = resolveMediaUrl(m.file_url);
             if (!mediaUrl) return null;
@@ -367,7 +367,11 @@ const PostCardInner = function PostCard({
               </View>
             ) : (
               <Pressable key={m.id} onPress={() => setViewerImg(mediaUrl)}>
-                <Image source={{ uri: mediaUrl }} style={styles.mediaImg} resizeMode="cover" />
+                <Image
+                  source={{ uri: mediaUrl }}
+                  style={[styles.mediaImg, { backgroundColor: palette.surface }]}
+                  resizeMode={post.media && post.media.length === 1 ? 'contain' : 'cover'}
+                />
               </Pressable>
             );
           })}
@@ -412,10 +416,10 @@ const PostCardInner = function PostCard({
           {activeObj ? (
             <ReactionBadge type={activeObj.key} size={20} />
           ) : (
-            <ThumbsUp size={17} color={palette.muted} />
+            <ThumbsUp size={18} color={palette.muted} />
           )}
           <Text style={[styles.count, { color: activeObj ? activeObj.color : palette.muted }]}>
-            {activeObj ? activeObj.label : 'Like'} {post.reactions_count}
+            {post.reactions_count}
           </Text>
         </Pressable>
 
@@ -442,11 +446,10 @@ const PostCardInner = function PostCard({
         </View>
       </View>
 
-      {/* Facebook-Style Post Options Bottom Sheet Modal (Image 2) */}
-      <Modal visible={menuOpen} animationType="slide" transparent onRequestClose={() => setMenuOpen(false)}>
+      {/* Threads-Style Post Options Menu (No useless drag handle, spacious padding) */}
+      <Modal visible={menuOpen} animationType="fade" transparent onRequestClose={() => setMenuOpen(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setMenuOpen(false)}>
-          <Pressable style={[styles.optionSheet, { backgroundColor: palette.surface }]} onPress={() => {}}>
-            <View style={[styles.sheetHandle, { backgroundColor: palette.border }]} />
+          <Pressable style={[styles.optionSheet, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => {}}>
 
             {isOwner && allowPin && (
               <Pressable onPress={togglePin} style={styles.optRow}>
@@ -645,17 +648,17 @@ const PostCardInner = function PostCard({
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: Radius.lg, borderWidth: 1, padding: 15, marginBottom: 12 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  card: { borderRadius: Radius.lg, borderWidth: 1, padding: 16, marginBottom: 16 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
   headerText: { flex: 1 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' },
-  displayName: { fontWeight: '700', fontSize: 15 },
-  pinBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99 },
-  meta: { fontSize: 12, marginTop: 1 },
-  editIconBtn: { padding: 8, borderRadius: 99 },
-  content: { fontSize: 15, lineHeight: 22, marginTop: 11 },
-  pollBox: { marginTop: 10, padding: 12, borderRadius: Radius.md, borderWidth: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  displayName: { fontWeight: '700', fontSize: 16 },
+  pinBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
+  meta: { fontSize: 12, marginTop: 2 },
+  editIconBtn: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.sm },
+  content: { fontSize: 16, lineHeight: 24, marginTop: 12 },
+  pollBox: { marginTop: 12, padding: 12, borderRadius: Radius.md, borderWidth: 1 },
   pollOpt: {
     position: 'relative',
     overflow: 'hidden',
@@ -663,61 +666,61 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingVertical: 12,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   pollFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
-  mediaWrap: { marginTop: 10, gap: 8 },
-  mediaImg: { width: '100%', height: 260, borderRadius: Radius.md, backgroundColor: '#191C28' },
-  videoBox: { width: '100%', height: 280, borderRadius: Radius.md, overflow: 'hidden', backgroundColor: '#000000' },
+  mediaWrap: { marginTop: 12, padding: 8, gap: 8, borderRadius: Radius.md, borderWidth: 1 },
+  mediaImg: { width: '100%', height: 280, borderRadius: Radius.sm, backgroundColor: '#141416' },
+  videoBox: { width: '100%', height: 280, borderRadius: Radius.sm, overflow: 'hidden', backgroundColor: '#0A0A0A' },
   videoPlayer: { width: '100%', height: '100%' },
   floatingPill: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#242633',
+    backgroundColor: '#1B1F2B',
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginTop: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
+    borderColor: 'rgba(255,255,255,0.12)',
     elevation: 8,
   },
-  pillCircle: { padding: 2, borderRadius: 999 },
-  pillCircleActive: { backgroundColor: 'rgba(128,103,235,0.35)' },
+  pillCircle: { padding: 4, borderRadius: 999 },
+  pillCircleActive: { backgroundColor: 'rgba(112,112,232,0.32)' },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 12,
-    paddingTop: 10,
+    paddingTop: 12,
     borderTopWidth: 1,
   },
   reactRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: Radius.pill,
+    gap: 8,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radius.sm,
   },
-  count: { fontSize: 12, fontWeight: '700' },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(10,12,20,0.72)', justifyContent: 'flex-end' },
-  optionSheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28 },
-  sheetHandle: { width: 42, height: 4, borderRadius: 99, alignSelf: 'center', marginBottom: 14 },
-  optRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13 },
-  optTitle: { fontSize: 15, fontWeight: '700' },
-  optSub: { fontSize: 12, marginTop: 2 },
-  modalSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
-  editInput: { borderRadius: Radius.md, padding: 12, minHeight: 100, fontSize: 15, textAlignVertical: 'top' },
-  visChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: Radius.pill, borderWidth: 1 },
-  saveBtn: { marginTop: 16, borderRadius: Radius.pill, paddingVertical: 13, alignItems: 'center' },
+  count: { fontSize: 12, fontWeight: '600' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'flex-end', padding: 12 },
+  optionSheet: { borderRadius: 20, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 8 },
+  optRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingHorizontal: 8, paddingVertical: 12 },
+  optTitle: { fontSize: 16, fontWeight: '600', lineHeight: 22 },
+  optSub: { fontSize: 12, marginTop: 4, lineHeight: 18 },
+  modalSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20 },
+  editInput: { borderRadius: Radius.md, padding: 12, minHeight: 104, fontSize: 16, textAlignVertical: 'top' },
+  visChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.sm, borderWidth: 1 },
+  saveBtn: { marginTop: 16, borderRadius: Radius.md, paddingVertical: 12, alignItems: 'center' },
   lightbox: { flex: 1, backgroundColor: 'rgba(4,6,12,0.95)', alignItems: 'center', justifyContent: 'center' },
-  lightboxClose: { position: 'absolute', top: 48, right: 20, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
+  lightboxClose: { position: 'absolute', top: 48, right: 20, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
 });
 
 export const PostCard = React.memo(PostCardInner);
