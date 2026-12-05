@@ -25,7 +25,7 @@ export function getAppVersionLabel(): string {
   return (
     (Constants.expoConfig?.extra?.versionName as string | undefined) ||
     Constants.expoConfig?.version ||
-    'KuroFrost'
+    'KuroFrost 1.1'
   );
 }
 
@@ -97,8 +97,8 @@ export async function checkAppUpdate(
   const currentLabel = getAppVersionLabel();
   const currentCode =
     Number(Constants.expoConfig?.android?.versionCode || 0) ||
-    semverToCode(Constants.expoConfig?.version || '2.0.0') ||
-    20000;
+    semverToCode(Constants.expoConfig?.version || '2.1.0') ||
+    20100;
 
   let data: NuvoraAppRelease | null = null;
   for (const url of candidates) {

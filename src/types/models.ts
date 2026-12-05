@@ -39,6 +39,7 @@ export interface UserProfile {
   show_last_seen?: number | boolean;
   allow_message_requests?: number | boolean;
   allow_followers?: number | boolean;
+  created_at?: string;
 }
 
 export interface PostMedia {

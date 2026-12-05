@@ -394,7 +394,10 @@ export default function UserProfileScreen() {
               ) : null}
               {p.website ? (
                 <Pressable
-                  onPress={() => Linking.openURL(p.website).catch(() => {})}
+                  onPress={() => {
+                    const url = /^https?:\/\//i.test(p.website) ? p.website : `https://${p.website}`;
+                    Linking.openURL(url).catch(() => {});
+                  }}
                   style={styles.introRow}
                 >
                   <Link2 size={18} color={palette.muted} />

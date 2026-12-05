@@ -401,6 +401,7 @@ const PostCardInner = function PostCard({
                 onReact(post.id, key);
               }}
               style={[styles.pillCircle, post.user_reaction === key && styles.pillCircleActive]}
+              hitSlop={4}
               accessibilityLabel={`React ${key}`}
             >
               <ReactionBadge type={key as ReactionKey} size={30} />

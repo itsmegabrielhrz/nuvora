@@ -321,7 +321,7 @@ export default function MobileAdminPanelScreen() {
             <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.violet }]}>
               <Text style={{ color: palette.mint, fontWeight: '800', fontSize: 12 }}>NUVORA ADMIN MOBILE · {user.admin_role.toUpperCase()}</Text>
               <Text style={{ color: palette.text, fontWeight: '800', fontSize: 18, marginTop: 4 }}>Platform Overview</Text>
-              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 2 }}>Server Engine {stats.version || 'KuroFrost'}</Text>
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 2 }}>Server Engine {stats.version || 'KuroFrost 1.1'}</Text>
             </View>
             <View style={styles.kpiGrid}>
               {[

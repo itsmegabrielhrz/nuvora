@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -14,7 +15,25 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { BadgeCheck, Camera, Film, Image as ImageIcon, Pencil, Plus, Send, Sparkles, X } from 'lucide-react-native';
+import {
+  AtSign,
+  BadgeCheck,
+  Cake,
+  Calendar,
+  Camera,
+  Film,
+  Globe,
+  Heart,
+  Image as ImageIcon,
+  MapPin,
+  Pencil,
+  Plus,
+  Rss,
+  Send,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react-native';
 import { apiRequest, getCachedApiResponse, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
@@ -38,7 +57,9 @@ export default function ProfileScreen() {
   const [photos, setPhotos] = useState<Array<{ id: string; post_id: string; url: string }>>(() => cachedProf?.photos || []);
   const [reels, setReels] = useState<any[]>(() => cachedProf?.reels || []);
   const [friends, setFriends] = useState<any[]>(() => cachedProf?.friends || []);
-  const [highlights, setHighlights] = useState<any[]>(() => cachedProf?.highlights || []);
+  const [highlights, setHighlights] = useState<any[]>(() => cachedProf?.highlights || cachedProf?.story_highlights || cachedProf?.stories || []);
+  const [communities, setCommunities] = useState<any[]>(() => cachedProf?.communities || []);
+  const [profileDetail, setProfileDetail] = useState<any>(() => cachedProf?.profile || null);
   const [moodText, setMoodText] = useState<string>(() => cachedProf?.latest_mood?.note || cachedProf?.latest_mood?.mood_label || 'Sedang memikirkan...');
   const [loading, setLoading] = useState(!cachedProf);
   const [viewerImg, setViewerImg] = useState<string | null>(null);
@@ -51,6 +72,12 @@ export default function ProfileScreen() {
   const [posting, setPosting] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
 
+  // Sorotan (Story Highlights) Modal
+  const [highlightModalOpen, setHighlightModalOpen] = useState(false);
+  const [highlightTitle, setHighlightTitle] = useState('');
+  const [highlightCover, setHighlightCover] = useState<{ uri: string; name: string; type: string } | null>(null);
+  const [savingHighlight, setSavingHighlight] = useState(false);
+
   const loadProfile = useCallback(async () => {
     if (!username) return;
     const path = `/profile/${encodeURIComponent(username)}`;
@@ -61,7 +88,9 @@ export default function ProfileScreen() {
       setPhotos(res.photos || []);
       setReels(res.reels || []);
       setFriends(res.friends || []);
-      setHighlights(res.highlights || []);
+      setHighlights(res.highlights || res.story_highlights || res.stories || []);
+      setCommunities(res.communities || []);
+      setProfileDetail(res.profile || null);
       const md = res.latest_mood;
       if (md?.note) setMoodText(md.note);
       else if (md?.mood_label) setMoodText(md.mood_label);
@@ -83,6 +112,35 @@ export default function ProfileScreen() {
   const preset = user.layout_preset || 'classic';
   const coverUri = resolveMediaUrl(user.cover_url);
   const xpPct = Math.min(100, Math.round((((user.total_xp || 0) % 150) / 150) * 100));
+  const followersEnabled = Boolean(Number(user.allow_followers ?? profileDetail?.allow_followers ?? 0));
+  const idMonths = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const dobRaw = profileDetail?.date_of_birth || user.date_of_birth;
+  const dobMatch = typeof dobRaw === 'string' ? dobRaw.match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
+  const birthdateLabel = dobMatch && Number(dobMatch[2]) >= 1 && Number(dobMatch[2]) <= 12 ? `${Number(dobMatch[3])} ${idMonths[Number(dobMatch[2]) - 1]}` : null;
+  const igHandle = String(profileDetail?.instagram_handle || user.instagram_handle || '').trim().replace(/^@+/, '');
+  const parsedInterests: string[] = (() => {
+    const raw = profileDetail?.interests_json || user.interests_json;
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+    try {
+      const dec = JSON.parse(String(raw));
+      return Array.isArray(dec) ? dec.map(String).filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  })();
+  const likedNames = [
+    ...communities.map((c: any) => c.name).filter(Boolean),
+    ...parsedInterests,
+  ].slice(0, 3);
+  const friendPreviewNames =
+    friends.length === 0
+      ? ''
+      : friends.length === 1
+      ? friends[0].display_name
+      : friends.length === 2
+      ? `${friends[0].display_name} dan ${friends[1].display_name}`
+      : `${friends[0].display_name}, ${friends[1].display_name} dan ${Math.max(1, (user.friends_count || friends.length) - 2)} lainnya`;
 
   const openAddStory = () => {
     triggerOpenStory();
@@ -113,6 +171,81 @@ export default function ProfileScreen() {
     } finally {
       setTimeout(() => setPickerActive(false), 600);
     }
+  };
+
+  const pickHighlightCover = async () => {
+    setPickerActive(true);
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [9, 16],
+        quality: 0.85,
+      });
+      if (!res.canceled && res.assets[0]) {
+        const a = res.assets[0];
+        const rawName = (a.fileName || a.uri.split('/').pop() || '').toLowerCase();
+        const mime = (a.mimeType || '').toLowerCase();
+        const isPng = mime === 'image/png' || rawName.endsWith('.png');
+        const isWebp = mime === 'image/webp' || rawName.endsWith('.webp');
+        setHighlightCover({
+          uri: a.uri,
+          name: isPng ? 'highlight.png' : isWebp ? 'highlight.webp' : 'highlight.jpg',
+          type: isPng ? 'image/png' : isWebp ? 'image/webp' : 'image/jpeg',
+        });
+      }
+    } finally {
+      setTimeout(() => setPickerActive(false), 600);
+    }
+  };
+
+  const submitHighlight = async () => {
+    const cleanTitle = highlightTitle.trim();
+    if (!cleanTitle) {
+      Alert.alert('Judul Kosong', 'Masukkan judul sorotan terlebih dahulu.');
+      return;
+    }
+    if (!highlightCover) {
+      Alert.alert('Sampul Kosong', 'Pilih foto sampul sorotan terlebih dahulu.');
+      return;
+    }
+    setSavingHighlight(true);
+    try {
+      const fd = new FormData();
+      fd.append('title', cleanTitle);
+      fd.append('cover', highlightCover as any);
+      const res = await uploadWithProgress<{ highlight?: any }>('/highlights', fd);
+      if (res.highlight) {
+        setHighlights((prev) => [res.highlight, ...prev]);
+      } else {
+        await loadProfile();
+      }
+      setHighlightTitle('');
+      setHighlightCover(null);
+      setHighlightModalOpen(false);
+    } catch (err: any) {
+      Alert.alert('Gagal Menyimpan', err?.message || 'Tidak dapat menambahkan sorotan.');
+    } finally {
+      setSavingHighlight(false);
+    }
+  };
+
+  const deleteHighlight = (hid: string) => {
+    Alert.alert('Hapus Sorotan', 'Hapus sorotan ini dari profil Anda?', [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiRequest(`/highlights/${hid}/delete`, { method: 'POST' });
+            setHighlights((prev) => prev.filter((x) => x.id !== hid));
+          } catch (err: any) {
+            Alert.alert('Gagal', err?.message || 'Tidak dapat menghapus sorotan.');
+          }
+        },
+      },
+    ]);
   };
 
   const submitProfilePost = async () => {
@@ -256,7 +389,8 @@ export default function ProfileScreen() {
             {Boolean(user.is_verified) && <BadgeCheck size={20} color={palette.mint} />}
           </View>
           <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 14, marginTop: 3 }}>
-            {user.friends_count} teman{Boolean(Number(user.allow_followers ?? 0)) ? ` · ${user.followers_count || 0} pengikut` : ''} · <Text style={{ color: accent }}>Lvl {user.level}</Text>
+            {followersEnabled ? `${user.followers_count} pengikut · ` : ''}
+            {user.friends_count} teman · <Text style={{ color: accent }}>Lvl {user.level}</Text>
           </Text>
           {user.bio ? (
             <Text style={{ color: palette.text, fontSize: 13, textAlign: 'center', marginTop: 8, paddingHorizontal: 16 }}>
@@ -366,61 +500,211 @@ export default function ProfileScreen() {
           })}
         </View>
 
-        {/* Friends Strip */}
+        {/* Sekilas + Friends + Sorotan (Facebook-style Profile Sections) */}
         {tab === 'all' && (
-          <View style={styles.friendsSection}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Teman</Text>
-              <Pressable onPress={() => router.push('/(tabs)/friends-tab')}>
-                <Text style={{ color: accent, fontWeight: '700', fontSize: 13 }}>Lihat semua</Text>
-              </Pressable>
-            </View>
-            {friends.length === 0 ? (
-              <Text style={{ color: palette.muted, fontSize: 13 }}>Belum ada teman. Cari teman di menu Explore!</Text>
-            ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                {friends.map((fr) => (
-                  <Pressable
-                    key={fr.user_id}
-                    onPress={() => router.push(`/user/${fr.username}`)}
-                    style={styles.friendItem}
-                  >
-                    <View style={[styles.friendRing, { borderColor: fr.has_active_story ? '#1877F2' : accent }]}>
-                      <Avatar uri={fr.avatar_url} name={fr.display_name} size={62} />
+          <>
+            <View style={[styles.friendsSection, { borderTopColor: palette.border }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>Sekilas</Text>
+                <Pressable onPress={() => router.push('/identity-studio')} hitSlop={8}>
+                  <Text style={{ color: accent, fontWeight: '700', fontSize: 14 }}>Lihat semua</Text>
+                </Pressable>
+              </View>
+              <View style={{ gap: 11 }}>
+                {birthdateLabel && (
+                  <View style={styles.introRow}>
+                    <Cake size={19} color={palette.muted} />
+                    <Text style={[styles.introText, { color: palette.text }]}>
+                      Lahir <Text style={{ fontWeight: '700' }}>{birthdateLabel}</Text>
+                    </Text>
+                  </View>
+                )}
+                {friends.length > 0 && (
+                  <Pressable onPress={() => router.push('/(tabs)/friends-tab')} style={{ gap: 6 }}>
+                    <View style={styles.introRow}>
+                      <Users size={19} color={palette.muted} />
+                      <Text style={[styles.introText, { color: palette.text, fontWeight: '700' }]}>
+                        {user.friends_count || friends.length} teman
+                      </Text>
                     </View>
-                    <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12, marginTop: 6, textAlign: 'center' }} numberOfLines={2}>
-                      {fr.display_name}
+                    <View style={styles.miniMutualRow}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        {friends.slice(0, 2).map((fr, idx) => (
+                          <View
+                            key={fr.user_id}
+                            style={[styles.miniAvatarWrap, { borderColor: palette.surface, marginLeft: idx === 0 ? 0 : -7 }]}
+                          >
+                            <Avatar uri={fr.avatar_url} name={fr.display_name} size={22} />
+                          </View>
+                        ))}
+                      </View>
+                      <Text style={{ color: palette.muted, fontSize: 13, flex: 1 }} numberOfLines={1}>
+                        {friendPreviewNames}
+                      </Text>
+                    </View>
+                  </Pressable>
+                )}
+                {user.location ? (
+                  <View style={styles.introRow}>
+                    <MapPin size={19} color={palette.muted} />
+                    <Text style={[styles.introText, { color: palette.text }]}>
+                      Tinggal di <Text style={{ fontWeight: '700' }}>{user.location}</Text>
+                    </Text>
+                  </View>
+                ) : null}
+                {likedNames.length > 0 && (
+                  <View style={styles.introRow}>
+                    <Heart size={19} color={palette.muted} />
+                    <Text style={[styles.introText, { color: palette.text }]} numberOfLines={2}>
+                      Suka{' '}
+                      <Text style={{ fontWeight: '700' }}>
+                        {likedNames.length === 1
+                          ? likedNames[0]
+                          : `${likedNames.slice(0, -1).join(', ')} dan ${likedNames[likedNames.length - 1]}`}
+                      </Text>
+                    </Text>
+                  </View>
+                )}
+                {followersEnabled && (
+                  <View style={styles.introRow}>
+                    <Rss size={19} color={palette.muted} />
+                    <Text style={[styles.introText, { color: palette.text }]}>
+                      Diikuti oleh <Text style={{ fontWeight: '700' }}>{user.followers_count} orang</Text>
+                    </Text>
+                  </View>
+                )}
+                {igHandle ? (
+                  <Pressable
+                    onPress={() => Linking.openURL(`https://instagram.com/${encodeURIComponent(igHandle)}`).catch(() => {})}
+                    style={styles.introRow}
+                  >
+                    <AtSign size={19} color={palette.muted} />
+                    <Text style={[styles.introText, { color: palette.text, fontWeight: '700' }]} numberOfLines={1}>
+                      {igHandle}
                     </Text>
                   </Pressable>
-                ))}
-              </ScrollView>
-            )}
-          </View>
-        )}
-
-        {/* Sorotan (Highlights) Strip on Own Profile */}
-        {tab === 'all' && highlights.length > 0 && (
-          <View style={styles.friendsSection}>
-            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16, marginBottom: 12 }}>Sorotan</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {highlights.map((hl) => {
-                const cu = resolveMediaUrl(hl.cover_url);
-                if (!cu) return null;
-                return (
+                ) : null}
+                {user.website ? (
                   <Pressable
-                    key={hl.id}
-                    onPress={() => setViewerImg(cu)}
-                    style={{ width: 96, height: 152, borderRadius: 14, overflow: 'hidden', marginRight: 10, borderWidth: 1, borderColor: palette.border, backgroundColor: '#191C28' }}
+                    onPress={() => {
+                      const url = /^https?:\/\//i.test(user.website!) ? user.website! : `https://${user.website}`;
+                      Linking.openURL(url).catch(() => {});
+                    }}
+                    style={styles.introRow}
                   >
-                    <Image source={{ uri: cu }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-                    <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 8, paddingVertical: 8, backgroundColor: 'rgba(0,0,0,0.52)' }}>
-                      <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }} numberOfLines={2}>{hl.title}</Text>
-                    </View>
+                    <Globe size={19} color={palette.muted} />
+                    <Text style={[styles.introText, { color: palette.text, fontWeight: '700' }]} numberOfLines={1}>
+                      {user.website.replace(/^https?:\/\//i, '')}
+                    </Text>
                   </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
+                ) : null}
+                {!birthdateLabel && !user.location && !igHandle && !user.website && friends.length === 0 && likedNames.length === 0 && (
+                  <View style={styles.introRow}>
+                    <Calendar size={19} color={palette.muted} />
+                    <Text style={[styles.introText, { color: palette.muted }]}>@{user.username} di NUVORA</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+
+            <View style={[styles.friendsSection, { borderTopColor: palette.border }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>Teman</Text>
+                <Pressable onPress={() => router.push('/(tabs)/friends-tab')} hitSlop={8}>
+                  <Text style={{ color: accent, fontWeight: '700', fontSize: 14 }}>Lihat semua</Text>
+                </Pressable>
+              </View>
+              {friends.length === 0 ? (
+                <Text style={{ color: palette.muted, fontSize: 13 }}>Belum ada teman. Cari teman di menu Explore!</Text>
+              ) : (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  {friends.map((fr) => {
+                    const mutual = Number(fr.mutual_count || fr.mutual_friends_count || 0);
+                    const hasStory = Boolean(fr.has_active_story || fr.has_story || fr.active_story);
+                    return (
+                      <Pressable
+                        key={fr.user_id}
+                        onPress={() => router.push(`/user/${fr.username}`)}
+                        style={styles.friendItem}
+                      >
+                        <View style={[styles.friendRing, { borderColor: hasStory ? '#1877F2' : accent }]}>
+                          <Avatar uri={fr.avatar_url} name={fr.display_name} size={66} />
+                        </View>
+                        <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12, marginTop: 6, textAlign: 'center' }} numberOfLines={2}>
+                          {fr.display_name}
+                        </Text>
+                        {mutual > 0 && (
+                          <Text style={{ color: palette.muted, fontSize: 11, marginTop: 2, textAlign: 'center' }} numberOfLines={2}>
+                            {mutual} teman bersama
+                          </Text>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            </View>
+
+            <View style={[styles.friendsSection, { borderTopColor: palette.border }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>Sorotan</Text>
+                <Pressable onPress={() => setHighlightModalOpen(true)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Plus size={15} color={accent} />
+                  <Text style={{ color: accent, fontWeight: '700', fontSize: 14 }}>Tambah</Text>
+                </Pressable>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {highlights.map((hl, idx) => {
+                  const imgUri = resolveMediaUrl(hl.cover_url || hl.media_url);
+                  const title = hl.title || hl.caption || `Sorotan ${idx + 1}`;
+                  return (
+                    <Pressable
+                      key={hl.id || String(idx)}
+                      onPress={() => {
+                        if (imgUri) setViewerImg(imgUri);
+                      }}
+                      style={[styles.highlightCard, { backgroundColor: palette.elevated, borderColor: palette.border }]}
+                    >
+                      {imgUri ? (
+                        <Image source={{ uri: imgUri }} style={styles.highlightImg} resizeMode="cover" />
+                      ) : (
+                        <View style={[styles.highlightImg, { backgroundColor: `${accent}55`, alignItems: 'center', justifyContent: 'center', padding: 10 }]}>
+                          <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '700', textAlign: 'center' }} numberOfLines={4}>
+                            {title}
+                          </Text>
+                        </View>
+                      )}
+                      {hl.id && (
+                        <Pressable
+                          onPress={() => deleteHighlight(hl.id)}
+                          hitSlop={6}
+                          accessibilityLabel="Hapus sorotan"
+                          style={styles.highlightDelBtn}
+                        >
+                          <X size={13} color="#FFF" />
+                        </Pressable>
+                      )}
+                      <View style={styles.highlightScrim}>
+                        <Text style={styles.highlightTitle} numberOfLines={1}>
+                          {title}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+                <Pressable
+                  onPress={() => setHighlightModalOpen(true)}
+                  accessibilityLabel="Tambah sorotan baru"
+                  style={[styles.highlightCard, styles.highlightAddCard, { backgroundColor: palette.elevated, borderColor: palette.border }]}
+                >
+                  <View style={[styles.highlightAddIcon, { backgroundColor: `${accent}22` }]}>
+                    <Plus size={22} color={accent} />
+                  </View>
+                  <Text style={{ color: palette.text, fontSize: 12, fontWeight: '700', marginTop: 8 }}>Baru</Text>
+                </Pressable>
+              </ScrollView>
+            </View>
+          </>
         )}
       </View>
 
@@ -590,6 +874,61 @@ export default function ProfileScreen() {
         </View>
       </Modal>
 
+      {/* Tambah Sorotan Modal */}
+      <Modal visible={highlightModalOpen} animationType="slide" transparent onRequestClose={() => !savingHighlight && setHighlightModalOpen(false)}>
+        <View style={styles.composerBackdrop}>
+          <View style={[styles.composerSheet, { backgroundColor: palette.surface }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Tambah Sorotan</Text>
+              <Pressable onPress={() => !savingHighlight && setHighlightModalOpen(false)} hitSlop={8}>
+                <X size={22} color={palette.muted} />
+              </Pressable>
+            </View>
+            <Text style={{ color: palette.text, fontSize: 13, fontWeight: '700', marginBottom: 6 }}>Judul Sorotan</Text>
+            <TextInput
+              value={highlightTitle}
+              onChangeText={setHighlightTitle}
+              maxLength={80}
+              placeholder="Mis. Liburan, Game, Momen"
+              placeholderTextColor={palette.muted}
+              style={{ borderRadius: 12, padding: 12, fontSize: 15, backgroundColor: palette.elevated, color: palette.text, marginBottom: 12 }}
+            />
+            <Pressable
+              onPress={pickHighlightCover}
+              disabled={savingHighlight}
+              style={[styles.mediaPreviewBox, { backgroundColor: palette.elevated, borderColor: palette.border, marginTop: 0 }]}
+            >
+              {highlightCover ? (
+                <Image source={{ uri: highlightCover.uri }} style={{ width: 48, height: 64, borderRadius: 8 }} resizeMode="cover" />
+              ) : (
+                <View style={{ width: 48, height: 64, borderRadius: 8, backgroundColor: `${accent}22`, alignItems: 'center', justifyContent: 'center' }}>
+                  <ImageIcon size={20} color={accent} />
+                </View>
+              )}
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>
+                  {highlightCover ? 'Ganti Foto Sampul' : 'Pilih Foto Sampul Sorotan'}
+                </Text>
+                <Text style={{ color: palette.muted, fontSize: 11, marginTop: 2 }}>
+                  Rasio vertikal 9:16 direkomendasikan
+                </Text>
+              </View>
+            </Pressable>
+            <Pressable
+              onPress={submitHighlight}
+              disabled={savingHighlight || !highlightTitle.trim() || !highlightCover}
+              style={[styles.postSubmitBtn, { backgroundColor: accent, opacity: savingHighlight || !highlightTitle.trim() || !highlightCover ? 0.55 : 1 }]}
+            >
+              {savingHighlight ? (
+                <ActivityIndicator size="small" color="#FFF" />
+              ) : (
+                <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Simpan Sorotan</Text>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={Boolean(viewerImg)} animationType="fade" transparent>
         <View style={styles.lightbox}>
           <Pressable onPress={() => setViewerImg(null)} style={styles.lightboxClose}>
@@ -620,9 +959,20 @@ const styles = StyleSheet.create({
   secondaryBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 10 },
   tabRow: { flexDirection: 'row', gap: 8, marginTop: 16, paddingBottom: 4 },
   tabPill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 99 },
-  friendsSection: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: 'rgba(128,128,128,0.18)' },
-  friendItem: { width: 78, alignItems: 'center', marginRight: 12 },
-  friendRing: { padding: 2, borderRadius: 99, borderWidth: 2 },
+  friendsSection: { marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: 'rgba(128,128,128,0.18)' },
+  introRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  introText: { fontSize: 14, flex: 1, lineHeight: 20 },
+  miniMutualRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 31 },
+  miniAvatarWrap: { borderRadius: 99, borderWidth: 2, overflow: 'hidden' },
+  friendItem: { width: 82, alignItems: 'center', marginRight: 12 },
+  friendRing: { padding: 2, borderRadius: 99, borderWidth: 2.5 },
+  highlightCard: { width: 112, height: 186, borderRadius: 14, overflow: 'hidden', borderWidth: 1, marginRight: 10, position: 'relative' },
+  highlightImg: { width: '100%', height: '100%' },
+  highlightDelBtn: { position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.62)', alignItems: 'center', justifyContent: 'center', zIndex: 4 },
+  highlightAddCard: { alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed' },
+  highlightAddIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  highlightScrim: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 8, paddingVertical: 8, backgroundColor: 'rgba(0,0,0,0.52)' },
+  highlightTitle: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   photoCell: { width: '31.8%', aspectRatio: 1, borderRadius: 10, overflow: 'hidden', backgroundColor: '#191C28' },
   reelGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
