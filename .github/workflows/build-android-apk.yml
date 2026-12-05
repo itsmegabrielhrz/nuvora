@@ -29,9 +29,9 @@ on:
           - 'arm64-v8a,armeabi-v7a'
           - 'all'
       release_version:
-        description: 'Nama versi unik untuk GitHub Release (contoh: KuroFrost, StarPulse) — kosongkan jika hanya build biasa'
+        description: 'Nama versi unik untuk GitHub Release (contoh: KuroFrost 1.1, StarPulse) — kosongkan jika hanya build biasa'
         required: false
-        default: 'KuroFrost'
+        default: 'KuroFrost 1.1'
 
 permissions:
   contents: write
@@ -80,20 +80,23 @@ jobs:
             VERSION=$(node -p "require('./package.json').nuvoraVersionName || require('./app.json').expo?.extra?.versionName || require('./package.json').version")
           fi
 
-          # Strip leading v ONLY if numeric semver (e.g. v1.9.0 -> 1.9.0), preserve unique codenames (e.g. KuroFrost)
+          # Strip leading v ONLY if numeric semver (e.g. v2.1.0 -> 2.1.0), preserve unique codenames (e.g. KuroFrost 1.1)
           IS_NUMERIC=$(node -e "const v=process.argv[1].replace(/^v(?=\d)/i,''); console.log(/^\d+\.\d+/.test(v) ? '1' : '0');" "$VERSION")
           if [ "$IS_NUMERIC" = "1" ]; then
             VERSION="${VERSION#v}"
             EXPO_SEMVER="$VERSION"
             VERSION_CODE=$(node -e "const p=process.argv[1].split('.').map(n=>parseInt(n,10)||0); console.log((p[0]||1)*10000 + (p[1]||0)*100 + (p[2]||0));" "$VERSION")
+            SAFE_TAG="v${VERSION}"
             APK_NAME="NUVORA-v${VERSION}.apk"
-            TAG_NAME="v${VERSION}"
+            TAG_NAME="${SAFE_TAG}"
             RELEASE_TITLE="NUVORA v${VERSION}"
           else
-            EXPO_SEMVER=$(node -p "require('./package.json').version || '2.0.0'")
-            VERSION_CODE=$(node -e "const base=Number(require('./app.json').expo?.android?.versionCode || 20000); const run=parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10) || 0; console.log(base + run);")
-            APK_NAME="NUVORA-${VERSION}.apk"
-            TAG_NAME="${VERSION}"
+            EXPO_SEMVER=$(node -p "require('./package.json').version || '2.1.0'")
+            VERSION_CODE=$(node -e "const base=Number(require('./app.json').expo?.android?.versionCode || 20100); const run=parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10) || 0; console.log(base + run);")
+            # Sanitize spaces/special chars for Git tag & APK filename (e.g. "KuroFrost 1.1" -> "KuroFrost-1.1")
+            SAFE_TAG=$(node -e "const s=process.argv[1].trim().replace(/\s+/g,'-').replace(/[^A-Za-z0-9._-]/g,''); console.log(s || 'KuroFrost-1.1');" "$VERSION")
+            APK_NAME="NUVORA-${SAFE_TAG}.apk"
+            TAG_NAME="${SAFE_TAG}"
             RELEASE_TITLE="NUVORA ${VERSION}"
           fi
 
@@ -108,7 +111,7 @@ jobs:
           echo "release_title=${RELEASE_TITLE}" >> $GITHUB_OUTPUT
           echo "publish=${PUBLISH}" >> $GITHUB_OUTPUT
 
-          echo "Building ${APK_NAME} (codename=${VERSION}, semver=${EXPO_SEMVER}, versionCode=${VERSION_CODE}, abi=${TARGET_ABI}, publish=${PUBLISH})"
+          echo "Building ${APK_NAME} (codename=${VERSION}, tag=${TAG_NAME}, semver=${EXPO_SEMVER}, versionCode=${VERSION_CODE}, abi=${TARGET_ABI}, publish=${PUBLISH})"
 
       - name: Sync app.json with Version & URLs
         env:
@@ -121,12 +124,12 @@ jobs:
           node -e "
             const fs = require('fs');
             const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-            cfg.expo.version = process.env.BUILD_EXPO_SEMVER || '2.0.0';
+            cfg.expo.version = process.env.BUILD_EXPO_SEMVER || '2.1.0';
             cfg.expo.jsEngine = 'hermes';
             cfg.expo.android = cfg.expo.android || {};
-            cfg.expo.android.versionCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 20000;
+            cfg.expo.android.versionCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 20100;
             cfg.expo.extra = cfg.expo.extra || {};
-            cfg.expo.extra.versionName = process.env.BUILD_VERSION || 'KuroFrost';
+            cfg.expo.extra.versionName = process.env.BUILD_VERSION || 'KuroFrost 1.1';
             cfg.expo.extra.apiUrl = process.env.BUILD_API_URL;
             cfg.expo.extra.updateUrl = process.env.BUILD_UPDATE_URL;
             fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2) + '\n');
@@ -134,6 +137,9 @@ jobs:
 
       - name: Install npm dependencies
         run: npm install --legacy-peer-deps
+
+      - name: TypeScript Typecheck
+        run: npm run typecheck
 
       - name: Verify JS Bundle (Expo Export Check)
         env:
@@ -181,7 +187,7 @@ jobs:
             const bgPath = 'android/app/build.gradle';
             let bg = fs.readFileSync(bgPath, 'utf8');
 
-            // Set Android APK versionName to unique codename (e.g. KuroFrost)
+            // Set Android APK versionName to unique codename (e.g. KuroFrost 1.1)
             if (process.env.BUILD_VERSION) {
               const safeVer = process.env.BUILD_VERSION.replace(/\"/g, '');
               bg = bg.replace(/versionName\s+\"[^\"]+\"/, 'versionName \"' + safeVer + '\"');
@@ -287,20 +293,19 @@ jobs:
           make_latest: true
           body: |
             <!-- version_code: ${{ steps.meta.outputs.version_code }} -->
-            ### ${{ steps.meta.outputs.release_title }} (Edisi Khusus — Native Android APK)
+            ### ${{ steps.meta.outputs.release_title }} (Native Android APK — v${{ steps.meta.outputs.expo_semver }})
             - Sistem penamaan versi unik per rilis (**${{ steps.meta.outputs.version }}**)
-            - **12 Tema + Interactive Draggable Shimeji** (Gratis: Cartoon Dark, Winter, Cyber, Cartoon, Mochi Neko · Eksklusif Plus/Pro: **Kuromi Real Sprite**, Cinnamoroll, Pikachu, Miku Teal) — bisa berjalan, melompat, merespons tap, dan digeser ke seluruh layar!
-            - **Display Name Animation Effects** (Shimmer, Bounce, Glow, Rainbow, Float, Glitch) di seluruh aplikasi
-            - **Saklar ON/OFF** individual untuk Interactive Shimeji, Emoji Burst FX, dan Animasi Nama di Pengaturan
-            - **Direct In-App Auto-Update**: download APK dengan progres % langsung di dalam aplikasi lalu buka Package Installer Android otomatis
-            - **Notifikasi Real-Time Background**: sinkronisasi background OS + channel prioritas tinggi (`nuvora-realtime`) + Expo Push
-            - **Buat Status Langsung dari Halaman Profil** + perbaikan opsi **Hapus Reel** untuk pemilik & Admin/Moderator
+            - **Profil Gaya Facebook (Sekilas, Teman & Sorotan)**: ringkasan tanggal lahir (dengan kontrol visibilitas), lokasi, minat, tautan Instagram & website, daftar teman dengan ring story aktif & teman bersama, serta fitur **Tambah & Hapus Sorotan (Highlights)**
+            - **Identity Studio Diperbarui**: pengaturan Instagram Handle, Tanggal Lahir & Visibilitas Tanggal Lahir, serta dukungan Avatar/Cover GIF Animasi penuh
+            - **Fitur Pengikut (Follower) Opsional**: saklar aktif/nonaktif di Privasi + tombol Ikuti / Batal Mengikuti dan jumlah pengikut di profil
+            - **8 Reaksi Ekspresif**: pembaruan visual reaksi **Marah** & **Pacman** + efek partikel reaksi di postingan dan cerita (Story)
+            - **12 Tema + Multi-Shimeji Interaktif**, Display Name Animation Effects, Direct In-App Auto-Update, dan Notifikasi Real-Time Background
           files: |
             release-out/${{ steps.meta.outputs.apk_name }}
 
       - name: Upload Backup Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NUVORA-${{ steps.meta.outputs.version }}-apk
+          name: NUVORA-${{ steps.meta.outputs.tag_name }}-apk
           path: release-out/${{ steps.meta.outputs.apk_name }}
           retention-days: 14

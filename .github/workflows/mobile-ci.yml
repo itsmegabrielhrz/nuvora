@@ -5,6 +5,7 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:
 
 jobs:
   validate:
@@ -20,6 +21,20 @@ jobs:
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps
+
+      - name: Verify Version Metadata (package.json & app.json)
+        run: |
+          node -e "
+            const pkg = require('./package.json');
+            const cfg = require('./app.json');
+            if (pkg.version !== cfg.expo?.version) {
+              throw new Error('Version mismatch: package.json=' + pkg.version + ' vs app.json=' + cfg.expo?.version);
+            }
+            if (pkg.nuvoraVersionName && cfg.expo?.extra?.versionName && pkg.nuvoraVersionName !== cfg.expo.extra.versionName) {
+              throw new Error('Codename mismatch: package.json=' + pkg.nuvoraVersionName + ' vs app.json=' + cfg.expo.extra.versionName);
+            }
+            console.log('Verified NUVORA mobile metadata:', pkg.nuvoraVersionName, '(v' + pkg.version + ', versionCode=' + cfg.expo?.android?.versionCode + ')');
+          "
 
       - name: TypeScript typecheck
         run: npm run typecheck

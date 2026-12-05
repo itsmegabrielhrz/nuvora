@@ -20,6 +20,18 @@ on:
         options:
           - preview
           - production
+      nuvora_url:
+        description: 'URL Server NUVORA (contoh: https://mierunai.dev)'
+        required: false
+        default: 'https://mierunai.dev'
+      update_check_url:
+        description: 'URL API Auto-Update Mierunai (contoh: https://dash.mierunai.dev/api/nuvora.php)'
+        required: false
+        default: 'https://dash.mierunai.dev/api/nuvora.php'
+      release_version:
+        description: 'Nama versi rilis NUVORA (contoh: KuroFrost 1.1)'
+        required: false
+        default: 'KuroFrost 1.1'
       expo_account:
         description: 'Akun Expo/EAS (contoh: gabrielhrz atau gabrielhrzs-team)'
         required: false
@@ -51,18 +63,31 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Configure EAS Project (Auto-Link / Non-Interactive)
+      - name: TypeScript Typecheck
+        run: npm run typecheck
+
+      - name: Configure EAS Project & Sync app.json
         env:
           EXPO_ACCOUNT: ${{ inputs.expo_account }}
           EAS_PROJECT_ID: ${{ inputs.eas_project_id }}
+          NUVORA_URL: ${{ inputs.nuvora_url }}
+          UPDATE_URL: ${{ inputs.update_check_url }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
           ACCOUNT="${EXPO_ACCOUNT:-gabrielhrz}"
           node -e "
             const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
             const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            const baseUrl = (process.env.NUVORA_URL || 'https://mierunai.dev').replace(/\/+$/, '');
             cfg.expo.owner = process.env.EXPO_ACCOUNT || cfg.expo.owner || 'gabrielhrz';
+            cfg.expo.version = pkg.version || cfg.expo.version || '2.1.0';
+            cfg.expo.jsEngine = 'hermes';
+            cfg.expo.extra = cfg.expo.extra || {};
+            cfg.expo.extra.versionName = process.env.RELEASE_VERSION || pkg.nuvoraVersionName || 'KuroFrost 1.1';
+            cfg.expo.extra.apiUrl = baseUrl + '/api/v1';
+            cfg.expo.extra.updateUrl = process.env.UPDATE_URL || 'https://dash.mierunai.dev/api/nuvora.php';
             if (process.env.EAS_PROJECT_ID) {
-              cfg.expo.extra = cfg.expo.extra || {};
               cfg.expo.extra.eas = { projectId: process.env.EAS_PROJECT_ID.trim() };
             }
             fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2) + '\n');
