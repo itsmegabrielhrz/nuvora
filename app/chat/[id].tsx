@@ -29,6 +29,7 @@ import {
   Paperclip,
   Pause,
   Pencil,
+  Phone,
   Pin,
   Play,
   Reply,
@@ -36,10 +37,12 @@ import {
   Smile,
   Square,
   Trash2,
+  Video as VideoIcon,
   X,
 } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { StyledName } from '@/components/StyledName';
+import { notifyScrollActive, notifyScrollIdle } from '@/lib/perfBus';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { ChatMessage } from '@/types/models';
@@ -433,6 +436,21 @@ export default function ChatDetailScreen() {
     } catch {}
   };
 
+  const startMessengerCall = async (callType: 'audio' | 'video') => {
+    if (!id) return;
+    try {
+      const res = await apiRequest<{ call?: { id: string } }>('/calls/start', {
+        method: 'POST',
+        body: { conversation_id: id, call_type: callType },
+      });
+      if (res.call?.id) {
+        router.push(`/call/${res.call.id}` as any);
+      }
+    } catch (err: any) {
+      Alert.alert('Panggilan', err?.message || 'Tidak dapat memulai panggilan pada percakapan ini.');
+    }
+  };
+
   const deleteWholeChat = () => {
     if (!id) return;
     Alert.alert('Hapus Chat Ini', 'Hapus seluruh percakapan ini dari daftar pesan Anda?', [
@@ -466,7 +484,43 @@ export default function ChatDetailScreen() {
             {typingNames.length > 0 ? `${typingNames.join(', ')} sedang mengetik...` : 'NUVORA Messenger'}
           </Text>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Pressable
+            onPress={() => startMessengerCall('audio')}
+            android_ripple={{ color: palette.mintSoft }}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel="Panggilan suara"
+            style={({ pressed }) => ({
+              width: 36,
+              height: 36,
+              borderRadius: 18,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: palette.mintSoft,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Phone size={15} color={palette.mint} />
+          </Pressable>
+          <Pressable
+            onPress={() => startMessengerCall('video')}
+            android_ripple={{ color: palette.violetSoft }}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel="Panggilan video"
+            style={({ pressed }) => ({
+              width: 36,
+              height: 36,
+              borderRadius: 18,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: palette.violetSoft,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <VideoIcon size={15} color={palette.violet} />
+          </Pressable>
           <Pressable
             onPress={openChatInfo}
             android_ripple={{ color: palette.violetSoft }}
@@ -519,8 +573,13 @@ export default function ChatDetailScreen() {
         keyboardShouldPersistTaps="handled"
         initialNumToRender={16}
         maxToRenderPerBatch={12}
+        updateCellsBatchingPeriod={50}
         windowSize={7}
         removeClippedSubviews={Platform.OS === 'android'}
+        onScrollBeginDrag={notifyScrollActive}
+        onMomentumScrollBegin={notifyScrollActive}
+        onScrollEndDrag={() => notifyScrollIdle(200)}
+        onMomentumScrollEnd={() => notifyScrollIdle(180)}
         renderItem={({ item }: { item: ChatMessage }) => {
           const mine = item.sender_id === user?.id;
           const isDel = Boolean(item.is_deleted);

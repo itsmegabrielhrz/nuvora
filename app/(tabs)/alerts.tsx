@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import { apiRequest, getCachedApiResponse } from '@/api/client';
+import { notifyScrollActive, notifyScrollIdle } from '@/lib/perfBus';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { NotificationItem } from '@/types/models';
@@ -67,10 +68,18 @@ export default function AlertsTabScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg }}>
-      <FlatList
+      <FlatList<NotificationItem>
         data={items}
-        keyExtractor={(n) => n.id}
+        keyExtractor={(n: NotificationItem) => n.id}
         contentContainerStyle={{ padding: 14 }}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
+        onScrollBeginDrag={notifyScrollActive}
+        onMomentumScrollBegin={notifyScrollActive}
+        onScrollEndDrag={() => notifyScrollIdle(200)}
+        onMomentumScrollEnd={() => notifyScrollIdle(180)}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={palette.violet} />}
         ListHeaderComponent={
           <Pressable onPress={markAllRead} style={[styles.markBtn, { backgroundColor: palette.surface, borderColor: palette.border }]}>

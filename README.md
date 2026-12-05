@@ -1,4 +1,4 @@
-# NUVORA Mobile ” Android & iOS (Expo / React Native)
+# NUVORA Mobile â€” Android & iOS (Expo / React Native)
 
 Native cross-platform mobile application for **NUVORA**, built with **Expo SDK 52 + React Native + Expo Router + TypeScript**, connected directly to your **NUVORA Shared Hosting / cPanel backend** (`https://mierunai.dev/api/v1`).
 

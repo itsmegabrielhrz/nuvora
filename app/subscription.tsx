@@ -1,10 +1,26 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Crown, Sparkles } from 'lucide-react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { Crown, ExternalLink, QrCode, RefreshCw, Sparkles, Wallet, X } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
 import { NAME_EFFECTS, NAME_FONTS, NAME_GRADIENTS, NAME_SOLIDS, StyledName } from '@/components/StyledName';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
+import { PaymentCheckout, WalletSummary } from '@/types/models';
+
+function formatIdr(n: number): string {
+  return 'Rp ' + Math.max(0, Math.round(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
 
 export default function SubscriptionScreen() {
   const { user, theme, refreshMe } = useAppStore();
@@ -12,8 +28,16 @@ export default function SubscriptionScreen() {
   const [plans, setPlans] = useState<any[]>([]);
   const [activeSub, setActiveSub] = useState<any>(null);
   const [isPremium, setIsPremium] = useState(false);
+  const [xoftwareReady, setXoftwareReady] = useState(false);
+  const [wallet, setWallet] = useState<WalletSummary>({ user_id: '', balance_idr: 0, total_earned_idr: 0 });
+  const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  // Pay Xoftware QRIS Checkout Modal state
+  const [checkout, setCheckout] = useState<PaymentCheckout | null>(null);
+  const [creatingQris, setCreatingQris] = useState(false);
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Display Name Customization State
   const [nameColor, setNameColor] = useState<string>(user?.name_color || '');
@@ -21,21 +45,99 @@ export default function SubscriptionScreen() {
   const [nameFont, setNameFont] = useState<string>(user?.name_font || 'default');
   const [nameEffect, setNameEffect] = useState<string>(user?.name_effect || 'none');
 
-  useEffect(() => {
-    apiRequest<{ plans: any[]; active_sub: any; is_premium?: boolean; name_style?: any }>('/subscription')
-      .then((res) => {
-        setPlans(res.plans || []);
-        setActiveSub(res.active_sub || null);
-        setIsPremium(Boolean(res.is_premium || user?.admin_role));
-        if (res.name_style) {
-          setNameColor(res.name_style.name_color || '');
-          setNameGradient(res.name_style.name_gradient || '');
-          setNameFont(res.name_style.name_font || 'default');
-          setNameEffect(res.name_style.name_effect || 'none');
-        }
-      })
-      .finally(() => setLoading(false));
+  const loadData = useCallback(async () => {
+    try {
+      const res = await apiRequest<{
+        plans: any[];
+        active_sub: any;
+        is_premium?: boolean;
+        xoftware_ready?: boolean;
+        wallet?: WalletSummary;
+        payment_history?: any[];
+        name_style?: any;
+      }>('/subscription', { fresh: true });
+      setPlans(res.plans || []);
+      setActiveSub(res.active_sub || null);
+      setIsPremium(Boolean(res.is_premium || user?.admin_role));
+      setXoftwareReady(Boolean(res.xoftware_ready));
+      if (res.wallet) setWallet(res.wallet);
+      setHistory(res.payment_history || []);
+      if (res.name_style) {
+        setNameColor(res.name_style.name_color || '');
+        setNameGradient(res.name_style.name_gradient || '');
+        setNameFont(res.name_style.name_font || 'default');
+        setNameEffect(res.name_style.name_effect || 'none');
+      }
+    } finally {
+      setLoading(false);
+    }
   }, [user?.admin_role]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // Poll QRIS status every 4 seconds while modal is open and pending
+  useEffect(() => {
+    if (!checkout || checkout.status !== 'pending') {
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+      return;
+    }
+    const refId = checkout.ref_id;
+    pollTimerRef.current = setInterval(async () => {
+      try {
+        const res = await apiRequest<{ status: string; payment?: PaymentCheckout }>(
+          `/payments/xoftware/status?ref_id=${encodeURIComponent(refId)}`,
+          { fresh: true }
+        );
+        if (res.status === 'approved') {
+          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+          setCheckout((prev) => (prev ? { ...prev, status: 'approved' } : prev));
+          await refreshMe().catch(() => {});
+          await loadData();
+          Alert.alert('Pembayaran Berhasil', 'Status paket / saldo NUVORA Anda otomatis aktif!');
+        } else if (res.status === 'rejected' || res.status === 'expired') {
+          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+          setCheckout((prev) => (prev ? { ...prev, status: res.status as PaymentCheckout['status'] } : prev));
+        }
+      } catch {}
+    }, 4000);
+    return () => {
+      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+    };
+  }, [checkout, loadData, refreshMe]);
+
+  const startQrisCheckout = async (
+    targetType: 'subscription' | 'wallet_topup',
+    targetId?: string,
+    amountIdr?: number
+  ) => {
+    if (!xoftwareReady) {
+      Alert.alert('QRIS Belum Aktif', 'Admin belum mengaktifkan kredensial Pay Xoftware di Admin Panel.');
+      return;
+    }
+    setCreatingQris(true);
+    try {
+      const res = await apiRequest<{ checkout: PaymentCheckout }>('/payments/xoftware/create', {
+        method: 'POST',
+        body: {
+          target_type: targetType,
+          target_id: targetId || undefined,
+          amount_idr: amountIdr || undefined,
+        },
+      });
+      if (res.checkout) {
+        setCheckout(res.checkout);
+      }
+    } catch (err: any) {
+      Alert.alert('Gagal Membuat QRIS', err?.message || 'Tidak dapat menghubungi gateway Pay Xoftware.');
+    } finally {
+      setCreatingQris(false);
+    }
+  };
 
   const saveNameStyle = async () => {
     if (!isPremium) {
@@ -54,6 +156,7 @@ export default function SubscriptionScreen() {
         },
       });
       await refreshMe().catch(() => {});
+      Alert.alert('Tersimpan', 'Gaya Display Name Anda telah diperbarui.');
     } catch (err: any) {
       Alert.alert('Gagal', err?.message || 'Tidak dapat menyimpan gaya nama.');
     } finally {
@@ -71,15 +174,101 @@ export default function SubscriptionScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 42 }}>
+      {/* Active Status & Wallet Card */}
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Crown size={20} color={palette.mint} />
-          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>NUVORA Plus &amp; Creator Pro</Text>
+          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>NUVORA Plus &amp; Monetisasi</Text>
         </View>
         <Text style={{ color: palette.muted, marginTop: 6 }}>
-          Paket Aktif: {activeSub?.name || (isPremium ? 'Creator Pro (Admin)' : 'NUVORA Free')}
+          Paket Aktif: {activeSub?.plan_name || activeSub?.name || (isPremium ? 'Creator Pro (Admin)' : 'NUVORA Free')}
         </Text>
+
+        <View style={[styles.walletBox, { backgroundColor: palette.elevated, borderColor: palette.border }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Wallet size={18} color={palette.violet} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: palette.muted, fontSize: 11, fontWeight: '700' }}>SALDO DOMPET NUVORA</Text>
+              <Text style={{ color: palette.text, fontSize: 20, fontWeight: '800' }}>{formatIdr(wallet.balance_idr)}</Text>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            {[15000, 50000, 100000].map((amt: number) => (
+              <Pressable
+                key={amt}
+                disabled={creatingQris}
+                onPress={() => startQrisCheckout('wallet_topup', undefined, amt)}
+                style={[styles.topupPill, { backgroundColor: palette.violetSoft, borderColor: palette.violet }]}
+              >
+                <QrCode size={12} color={palette.violet} />
+                <Text style={{ color: palette.violet, fontSize: 11.5, fontWeight: '800' }}>+{amt / 1000}K</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
       </View>
+
+      {/* Plans with Pay Xoftware QRIS Instant Buy */}
+      {plans.map((pl: any) => {
+        const feats: string[] = Array.isArray(pl.features)
+          ? pl.features
+          : (() => {
+              try {
+                return JSON.parse(pl.features_json || '[]');
+              } catch {
+                return [];
+              }
+            })();
+        const priceIdr = Number(pl.price_idr || 0);
+        const durDays = Number(pl.duration_days ?? 30);
+        const isCurrent = (activeSub?.plan_code || activeSub?.code || 'free') === pl.code;
+
+        return (
+          <View key={pl.id} style={[styles.card, { backgroundColor: palette.surface, borderColor: isCurrent ? palette.mint : palette.border }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>{pl.name}</Text>
+              {isCurrent && (
+                <View style={{ backgroundColor: palette.mintSoft, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 99 }}>
+                  <Text style={{ color: palette.mint, fontSize: 10.5, fontWeight: '800' }}>AKTIF</Text>
+                </View>
+              )}
+            </View>
+            <Text style={{ color: palette.violet, fontWeight: '800', fontSize: 22, marginTop: 6 }}>
+              {priceIdr <= 0 ? 'Gratis' : formatIdr(priceIdr)}
+            </Text>
+            <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 8 }}>
+              {priceIdr <= 0 ? 'Selamanya' : durDays <= 0 ? 'Akses Permanen' : `Masa aktif ${durDays} hari`}
+            </Text>
+            {feats.map((f: string) => (
+              <Text key={f} style={{ color: palette.muted, marginTop: 4 }}>
+                - {f}
+              </Text>
+            ))}
+            {pl.code !== 'free' && (
+              <>
+                <Text style={{ color: palette.mint, marginTop: 4, fontWeight: '700' }}>
+                  - Custom Display Name Color, Font, Gradient &amp; Efek Animasi
+                </Text>
+                <Text style={{ color: palette.mint, marginTop: 4, fontWeight: '700' }}>
+                  - Tema Shimeji Eksklusif (Kuromi, Cinnamoroll, Pikachu, Miku Teal)
+                </Text>
+              </>
+            )}
+            {!isCurrent && priceIdr > 0 && (
+              <Pressable
+                onPress={() => startQrisCheckout('subscription', pl.id)}
+                disabled={creatingQris}
+                style={[styles.qrisBtn, { backgroundColor: xoftwareReady ? palette.violet : palette.elevated, opacity: creatingQris ? 0.65 : 1 }]}
+              >
+                <QrCode size={16} color={xoftwareReady ? '#FFF' : palette.muted} />
+                <Text style={{ color: xoftwareReady ? '#FFF' : palette.muted, fontWeight: '800', fontSize: 14 }}>
+                  {creatingQris ? 'Membuat QRIS...' : xoftwareReady ? 'Bayar Instan QRIS (Otomatis)' : 'QRIS Belum Aktif'}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        );
+      })}
 
       {/* Exclusive Display Name Style Studio */}
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.violet }]}>
@@ -95,11 +284,6 @@ export default function SubscriptionScreen() {
           </View>
         </View>
 
-        <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 12 }}>
-          Ubah warna solid, gradient mewah, &amp; gaya font Display Name Anda — terlihat di Beranda, Komentar, Profil, Reels &amp; Pesan!
-        </Text>
-
-        {/* Live Preview Box */}
         <View style={{ padding: 16, borderRadius: 14, backgroundColor: palette.elevated, alignItems: 'center', marginBottom: 14 }}>
           <Text style={{ color: palette.muted, fontSize: 10, fontWeight: '700', marginBottom: 6 }}>LIVE PREVIEW</Text>
           <StyledName
@@ -115,7 +299,6 @@ export default function SubscriptionScreen() {
           />
         </View>
 
-        {/* Gradient Presets */}
         <Text style={[styles.sectionLbl, { color: palette.text }]}>Gradient Terbaik</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 14 }}>
           {NAME_GRADIENTS.map((g) => {
@@ -124,14 +307,7 @@ export default function SubscriptionScreen() {
               <Pressable
                 key={g.key || 'none'}
                 onPress={() => setNameGradient(g.key)}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: g.key ? g.colors[0] : palette.elevated,
-                    borderColor: active ? '#FFFFFF' : 'transparent',
-                    borderWidth: 2,
-                  },
-                ]}
+                style={[styles.chip, { backgroundColor: g.key ? g.colors[0] : palette.elevated, borderColor: active ? '#FFFFFF' : 'transparent', borderWidth: 2 }]}
               >
                 <Text style={{ color: g.key ? '#FFF' : palette.text, fontWeight: '700', fontSize: 11 }}>{g.label}</Text>
               </Pressable>
@@ -139,8 +315,7 @@ export default function SubscriptionScreen() {
           })}
         </View>
 
-        {/* Solid Colors */}
-        <Text style={[styles.sectionLbl, { color: palette.text }]}>Warna Solid (jika Gradient: Solid)</Text>
+        <Text style={[styles.sectionLbl, { color: palette.text }]}>Warna Solid</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
           {NAME_SOLIDS.map((s) => {
             const active = !nameGradient && nameColor === s.hex;
@@ -168,7 +343,6 @@ export default function SubscriptionScreen() {
           })}
         </View>
 
-        {/* Font Styles */}
         <Text style={[styles.sectionLbl, { color: palette.text }]}>Gaya Font</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 14 }}>
           {NAME_FONTS.map((f) => {
@@ -177,14 +351,7 @@ export default function SubscriptionScreen() {
               <Pressable
                 key={f.key}
                 onPress={() => setNameFont(f.key)}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: active ? palette.violetSoft : palette.elevated,
-                    borderColor: active ? palette.violet : palette.border,
-                    borderWidth: 1,
-                  },
-                ]}
+                style={[styles.chip, { backgroundColor: active ? palette.violetSoft : palette.elevated, borderColor: active ? palette.violet : palette.border, borderWidth: 1 }]}
               >
                 <Text style={{ color: active ? palette.violet : palette.text, fontWeight: '700', fontSize: 12 }}>{f.label}</Text>
               </Pressable>
@@ -192,7 +359,6 @@ export default function SubscriptionScreen() {
           })}
         </View>
 
-        {/* Display Name Animation Effects */}
         <Text style={[styles.sectionLbl, { color: palette.text }]}>Efek Animasi Display Name</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 16 }}>
           {NAME_EFFECTS.map((ef) => {
@@ -201,14 +367,7 @@ export default function SubscriptionScreen() {
               <Pressable
                 key={ef.key}
                 onPress={() => setNameEffect(ef.key)}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: active ? palette.mintSoft : palette.elevated,
-                    borderColor: active ? palette.mint : palette.border,
-                    borderWidth: 1,
-                  },
-                ]}
+                style={[styles.chip, { backgroundColor: active ? palette.mintSoft : palette.elevated, borderColor: active ? palette.mint : palette.border, borderWidth: 1 }]}
               >
                 <Text style={{ color: active ? palette.mint : palette.text, fontWeight: '700', fontSize: 12 }}>{ef.label}</Text>
               </Pressable>
@@ -227,37 +386,94 @@ export default function SubscriptionScreen() {
         </Pressable>
       </View>
 
-      {/* Plans */}
-      {plans.map((pl) => {
-        const feats: string[] = (() => {
-          try { return JSON.parse(pl.features_json || '[]'); } catch { return []; }
-        })();
-        return (
-          <View key={pl.id} style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>{pl.name}</Text>
-            <Text style={{ color: palette.violet, fontWeight: '800', fontSize: 22, marginVertical: 6 }}>
-              {Number(pl.price_cents) === 0 ? 'Free' : `$${(Number(pl.price_cents) / 100).toFixed(2)}/mo`}
-            </Text>
-            {feats.map((f) => (
-              <Text key={f} style={{ color: palette.muted, marginTop: 4 }}>- {f}</Text>
-            ))}
-            {pl.code !== 'free' && (
-              <>
-                <Text style={{ color: palette.mint, marginTop: 4, fontWeight: '700' }}>- Custom Display Name Color, Font, Gradient &amp; Efek Animasi</Text>
-                <Text style={{ color: palette.mint, marginTop: 4, fontWeight: '700' }}>- Tema Shimeji Eksklusif (Kuromi, Cinnamoroll, Pikachu, Miku Teal)</Text>
-                <Text style={{ color: palette.mint, marginTop: 4, fontWeight: '700' }}>- Animated GIF Profile Avatar &amp; Cover</Text>
-              </>
+      {/* Recent QRIS History */}
+      {history.length > 0 && (
+        <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 15, marginBottom: 8 }}>Riwayat Transaksi QRIS</Text>
+          {history.slice(0, 8).map((item: any) => (
+            <View
+              key={item.id}
+              style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, borderTopWidth: 1, borderTopColor: palette.border }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>{item.package_name}</Text>
+                <Text style={{ color: palette.muted, fontSize: 11 }}>{item.ref_id}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={{ color: palette.text, fontWeight: '800', fontSize: 13 }}>{formatIdr(Number(item.amount_idr || 0))}</Text>
+                <Text style={{ color: item.status === 'approved' ? palette.mint : palette.muted, fontSize: 11, fontWeight: '700' }}>
+                  {String(item.status || '').toUpperCase()}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {/* Pay Xoftware Dynamic QRIS Modal */}
+      <Modal visible={Boolean(checkout)} animationType="slide" transparent onRequestClose={() => setCheckout(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <Text style={{ color: palette.mint, fontWeight: '800', fontSize: 13 }}>QRIS DINAMIS OTOMATIS</Text>
+              <Pressable onPress={() => setCheckout(null)} hitSlop={8}>
+                <X size={20} color={palette.muted} />
+              </Pressable>
+            </View>
+            {checkout && (
+              <View style={{ alignItems: 'center' }}>
+                <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>{checkout.package_name}</Text>
+                <Text style={{ color: palette.violet, fontWeight: '800', fontSize: 24, marginVertical: 6 }}>
+                  {formatIdr(checkout.amount_idr)}
+                </Text>
+                <Text style={{ color: palette.muted, fontSize: 12, textAlign: 'center', marginBottom: 12 }}>
+                  Scan dengan BCA, Mandiri, Dana, GoPay, OVO, atau ShopeePay. Aktivasi otomatis setelah lunas.
+                </Text>
+
+                {Boolean(checkout.qr_image_url) && (
+                  <View style={{ padding: 12, backgroundColor: '#FFF', borderRadius: 16, marginBottom: 12 }}>
+                    <Image source={{ uri: checkout.qr_image_url as string }} style={{ width: 220, height: 220 }} />
+                  </View>
+                )}
+
+                {Boolean(checkout.payment_url) && (
+                  <Pressable
+                    onPress={() => checkout.payment_url && Linking.openURL(checkout.payment_url).catch(() => {})}
+                    style={[styles.qrisBtn, { backgroundColor: palette.violet, width: '100%', marginTop: 0, marginBottom: 10 }]}
+                  >
+                    <ExternalLink size={16} color="#FFF" />
+                    <Text style={{ color: '#FFF', fontWeight: '800' }}>Buka Halaman Pembayaran Xoftware</Text>
+                  </Pressable>
+                )}
+
+                <Text style={{ color: palette.muted, fontSize: 11.5, marginBottom: 8 }}>Ref ID: {checkout.ref_id}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99, backgroundColor: palette.elevated }}>
+                  <RefreshCw size={14} color={checkout.status === 'approved' ? palette.mint : palette.violet} />
+                  <Text style={{ color: checkout.status === 'approved' ? palette.mint : palette.text, fontWeight: '700', fontSize: 12 }}>
+                    {checkout.status === 'approved'
+                      ? 'Pembayaran Lunas! Layanan Aktif.'
+                      : checkout.status === 'pending'
+                      ? 'Menunggu pembayaran (cek otomatis tiap 4 detik)...'
+                      : 'Transaksi kedaluwarsa / dibatalkan.'}
+                  </Text>
+                </View>
+              </View>
             )}
           </View>
-        );
-      })}
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   card: { borderRadius: Radius.lg, borderWidth: 1, padding: 16, marginBottom: 12 },
+  walletBox: { marginTop: 12, padding: 12, borderRadius: 14, borderWidth: 1 },
+  topupPill: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8, borderRadius: Radius.pill, borderWidth: 1 },
+  qrisBtn: { marginTop: 14, minHeight: 46, borderRadius: Radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   sectionLbl: { fontSize: 12, fontWeight: '700', marginBottom: 8 },
   chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 99 },
   saveBtn: { borderRadius: Radius.pill, paddingVertical: 13, alignItems: 'center' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'center', padding: 18 },
+  modalCard: { borderRadius: 22, borderWidth: 1, padding: 18 },
 });

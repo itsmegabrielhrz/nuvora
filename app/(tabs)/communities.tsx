@@ -5,6 +5,7 @@ import {
   FlatList,
   Image,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -16,6 +17,7 @@ import { useRouter } from 'expo-router';
 import { Plus, Search, Settings, Users, X } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
+import { notifyScrollActive, notifyScrollIdle } from '@/lib/perfBus';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { CommunityItem } from '@/types/models';
@@ -111,6 +113,15 @@ export default function CommunitiesScreen() {
         data={items}
         keyExtractor={(c) => c.id}
         contentContainerStyle={{ padding: 14, paddingBottom: 96 }}
+        initialNumToRender={8}
+        maxToRenderPerBatch={6}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
+        keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={notifyScrollActive}
+        onMomentumScrollBegin={notifyScrollActive}
+        onScrollEndDrag={() => notifyScrollIdle(220)}
+        onMomentumScrollEnd={() => notifyScrollIdle(180)}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load(searchQ)} tintColor={palette.violet} />}
         ListEmptyComponent={
           loading ? (

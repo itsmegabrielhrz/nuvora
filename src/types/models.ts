@@ -224,3 +224,116 @@ export interface MemoryItem {
   media_url: string | null;
   memory_date: string;
 }
+
+export interface StoryHighlightSlide {
+  id: string;
+  highlight_id: string;
+  story_id?: string | null;
+  media_url: string | null;
+  media_type: 'image' | 'video' | 'text';
+  caption?: string | null;
+  bg_gradient?: string | null;
+  sort_order?: number;
+  created_at?: string;
+}
+
+export interface StoryHighlight {
+  id: string;
+  title: string;
+  description?: string | null;
+  cover_url: string | null;
+  media_url?: string | null;
+  items_count?: number;
+  items?: StoryHighlightSlide[];
+  created_at?: string;
+}
+
+export interface BrandPageItem {
+  id: string;
+  owner_id: string;
+  slug: string;
+  name: string;
+  category: string;
+  bio: string | null;
+  avatar_url: string | null;
+  cover_url: string | null;
+  website: string | null;
+  cta_label: string | null;
+  cta_url: string | null;
+  is_verified: number | boolean;
+  is_featured?: number | boolean;
+  followers_count: number;
+  likes_count: number;
+  posts_count: number;
+  views_count?: number;
+  is_following: number | boolean;
+  is_liked?: number | boolean;
+  can_manage?: boolean;
+  my_role?: string | null;
+  avg_rating?: number | string;
+  reviews_count?: number;
+  created_at?: string;
+}
+
+export interface BrandPageReview {
+  id: string;
+  page_id: string;
+  user_id: string;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  rating: number;
+  review_text: string | null;
+  created_at: string;
+}
+
+export interface PaymentCheckout {
+  id: string;
+  ref_id: string;
+  transaction_id?: string | null;
+  amount_idr: number;
+  package_name: string;
+  target_type: 'subscription' | 'creator_plan' | 'wallet_topup';
+  qris_text?: string | null;
+  qr_image_url?: string | null;
+  payment_url?: string | null;
+  status: 'pending' | 'approved' | 'rejected' | 'expired';
+  expires_at?: string;
+}
+
+export interface CreatorPlan {
+  id: string;
+  creator_id: string;
+  title: string;
+  description?: string | null;
+  price_idr: number;
+  duration_days: number;
+  perks?: string[];
+  is_active: number | boolean;
+  active_subscribers?: number;
+}
+
+export interface WalletSummary {
+  user_id: string;
+  balance_idr: number;
+  total_earned_idr: number;
+}
+
+export interface CallSession {
+  id: string;
+  conversation_id: string;
+  caller_id: string;
+  callee_id: string;
+  call_type: 'audio' | 'video';
+  status: 'ringing' | 'active' | 'ended' | 'missed' | 'declined' | 'busy';
+  role?: 'caller' | 'callee';
+  caller_username?: string;
+  caller_name?: string;
+  caller_avatar?: string | null;
+  callee_username?: string;
+  callee_name?: string;
+  callee_avatar?: string | null;
+  duration_sec?: number;
+  started_at?: string;
+  answered_at?: string | null;
+}

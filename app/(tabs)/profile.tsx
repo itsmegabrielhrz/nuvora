@@ -72,11 +72,14 @@ export default function ProfileScreen() {
   const [posting, setPosting] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
 
-  // Sorotan (Story Highlights) Modal
+  // Sorotan (Story Highlights) Modal & Multi-Slide Viewer
   const [highlightModalOpen, setHighlightModalOpen] = useState(false);
   const [highlightTitle, setHighlightTitle] = useState('');
   const [highlightCover, setHighlightCover] = useState<{ uri: string; name: string; type: string } | null>(null);
   const [savingHighlight, setSavingHighlight] = useState(false);
+  const [activeHighlight, setActiveHighlight] = useState<any | null>(null);
+  const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+  const [addingSlide, setAddingSlide] = useState(false);
 
   const loadProfile = useCallback(async () => {
     if (!username) return;
@@ -227,6 +230,42 @@ export default function ProfileScreen() {
       Alert.alert('Gagal Menyimpan', err?.message || 'Tidak dapat menambahkan sorotan.');
     } finally {
       setSavingHighlight(false);
+    }
+  };
+
+  const addSlideToActiveHighlight = async () => {
+    if (!activeHighlight?.id) return;
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Izin Galeri', 'Izinkan akses galeri untuk menambahkan slide sorotan.');
+      return;
+    }
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.85,
+    });
+    if (picked.canceled || !picked.assets[0]) return;
+    const a = picked.assets[0];
+    setAddingSlide(true);
+    try {
+      const fd = new FormData();
+      fd.append('media', {
+        uri: a.uri,
+        name: a.fileName || 'slide.jpg',
+        type: a.mimeType || 'image/jpeg',
+      } as any);
+      const res = await uploadWithProgress<{ item?: any }>(`/highlights/${activeHighlight.id}/items`, fd);
+      if (res.item) {
+        const updatedItems = [...(activeHighlight.items || []), res.item];
+        const updatedHl = { ...activeHighlight, items: updatedItems, items_count: updatedItems.length };
+        setActiveHighlight(updatedHl);
+        setActiveSlideIdx(updatedItems.length - 1);
+        setHighlights((prev: any[]) => prev.map((x: any) => (x.id === updatedHl.id ? updatedHl : x)));
+      }
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Tidak dapat menambah slide sorotan.');
+    } finally {
+      setAddingSlide(false);
     }
   };
 
@@ -661,7 +700,8 @@ export default function ProfileScreen() {
                     <Pressable
                       key={hl.id || String(idx)}
                       onPress={() => {
-                        if (imgUri) setViewerImg(imgUri);
+                        setActiveHighlight(hl);
+                        setActiveSlideIdx(0);
                       }}
                       style={[styles.highlightCard, { backgroundColor: palette.elevated, borderColor: palette.border }]}
                     >
@@ -927,6 +967,86 @@ export default function ProfileScreen() {
             </Pressable>
           </View>
         </View>
+      </Modal>
+
+      {/* Multi-Slide Story Highlight Viewer Modal */}
+      <Modal visible={Boolean(activeHighlight)} animationType="fade" transparent onRequestClose={() => setActiveHighlight(null)}>
+        {activeHighlight && (() => {
+          const slides: any[] =
+            Array.isArray(activeHighlight.items) && activeHighlight.items.length > 0
+              ? activeHighlight.items
+              : [{ id: 'cover', media_url: activeHighlight.cover_url || activeHighlight.media_url, caption: activeHighlight.title }];
+          const safeIdx = Math.min(activeSlideIdx, Math.max(0, slides.length - 1));
+          const curSlide = slides[safeIdx];
+          const slideUri = resolveMediaUrl(curSlide?.media_url || activeHighlight.cover_url);
+          return (
+            <View style={{ flex: 1, backgroundColor: '#05070E', paddingTop: 44, paddingBottom: 24, paddingHorizontal: 14 }}>
+              {/* Progress bars */}
+              <View style={{ flexDirection: 'row', gap: 4, marginBottom: 12 }}>
+                {slides.map((sl: any, i: number) => (
+                  <View
+                    key={sl.id || String(i)}
+                    style={{
+                      flex: 1,
+                      height: 3,
+                      borderRadius: 99,
+                      backgroundColor: i <= safeIdx ? '#48D9C1' : 'rgba(255,255,255,0.25)',
+                    }}
+                  />
+                ))}
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }}>
+                  {activeHighlight.title} ({safeIdx + 1}/{slides.length})
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Pressable
+                    onPress={addSlideToActiveHighlight}
+                    disabled={addingSlide}
+                    style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99, backgroundColor: 'rgba(128,103,235,0.35)' }}
+                  >
+                    <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>
+                      {addingSlide ? 'Mengunggah...' : '+ Slide'}
+                    </Text>
+                  </Pressable>
+                  <Pressable onPress={() => setActiveHighlight(null)} hitSlop={8}>
+                    <X size={24} color="#FFF" />
+                  </Pressable>
+                </View>
+              </View>
+
+              <View style={{ flex: 1, borderRadius: 16, overflow: 'hidden', backgroundColor: '#111424', justifyContent: 'center', alignItems: 'center' }}>
+                {slideUri ? (
+                  <Image source={{ uri: slideUri }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+                ) : (
+                  <Text style={{ color: '#FFF', fontSize: 16, fontWeight: '700', padding: 20, textAlign: 'center' }}>
+                    {curSlide?.caption || activeHighlight.title}
+                  </Text>
+                )}
+                {/* Left / Right tap zones */}
+                <Pressable
+                  onPress={() => setActiveSlideIdx((i: number) => Math.max(0, i - 1))}
+                  style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '32%' }}
+                />
+                <Pressable
+                  onPress={() => {
+                    if (safeIdx + 1 >= slides.length) {
+                      setActiveHighlight(null);
+                    } else {
+                      setActiveSlideIdx(safeIdx + 1);
+                    }
+                  }}
+                  style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '32%' }}
+                />
+                {Boolean(curSlide?.caption) && (
+                  <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 14, backgroundColor: 'rgba(0,0,0,0.65)' }}>
+                    <Text style={{ color: '#FFF', fontSize: 14 }}>{curSlide.caption}</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          );
+        })()}
       </Modal>
 
       <Modal visible={Boolean(viewerImg)} animationType="fade" transparent>

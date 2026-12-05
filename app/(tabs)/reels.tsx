@@ -8,6 +8,7 @@ import {
   FlatList,
   Image,
   Modal,
+  Platform,
   Pressable,
   Share,
   StyleSheet,
@@ -83,8 +84,9 @@ export default function ReelsScreen() {
   const [muted, setMuted] = useState(false);
   const [paused, setPaused] = useState(false);
 
-  // Explicit Video refs so leaving Reels tab or tapping Pause ALWAYS pauses immediately
+  // Explicit Video refs & stable viewabilityConfig ref (avoids FlatList re-subscription warning)
   const videoRefs = useRef<Record<string, Video | null>>({});
+  const viewabilityConfigRef = useRef({ itemVisiblePercentThreshold: 80 }).current;
 
   // Double-tap heart pop state
   const lastTapRef = useRef<number>(0);
@@ -441,7 +443,7 @@ export default function ReelsScreen() {
         ) : (
           <FlatList
             data={reels}
-            keyExtractor={(item) => item.id}
+            keyExtractor={(item: any) => item.id}
             pagingEnabled
             bounces={false}
             disableIntervalMomentum
@@ -449,14 +451,19 @@ export default function ReelsScreen() {
             snapToAlignment="start"
             decelerationRate="fast"
             showsVerticalScrollIndicator={false}
+            initialNumToRender={1}
+            maxToRenderPerBatch={2}
+            windowSize={3}
+            removeClippedSubviews={Platform.OS === 'android'}
             getItemLayout={(_, index) => ({ length: viewportH, offset: viewportH * index, index })}
             onViewableItemsChanged={onViewableItemsChanged}
-            viewabilityConfig={{ itemVisiblePercentThreshold: 80 }}
+            viewabilityConfig={viewabilityConfigRef}
             renderItem={({ item, index }) => {
               const vidUrl = resolveMediaUrl(item.video_url);
               const isActive = index === activeIndex;
               const isPlayingThis = canPlayAudio && isActive && !paused;
-              const shouldMountVideo = Math.abs(index - activeIndex) <= 1;
+              // Mount active video + pre-buffer ONLY the next reel (max 2 ExoPlayers in RAM instead of 3!)
+              const shouldMountVideo = index === activeIndex || index === activeIndex + 1;
               return (
                 <Pressable
                   onPress={() => handleVideoTap(item)}

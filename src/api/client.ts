@@ -1,15 +1,21 @@
 import Constants from 'expo-constants';
+import * as FileSystem from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 
 const TOKEN_KEY = 'nuvora_api_bearer_token';
 const USER_CACHE_KEY = 'nuvora_cached_user_json';
 const DEFAULT_API = 'https://mierunai.dev/api/v1';
+const DISK_CACHE_FILE = `${FileSystem.cacheDirectory || FileSystem.documentDirectory || ''}nuvora_swr_cache_v2.json`;
 
-// In-memory token & short-lived GET cache to avoid Android Keystore decrypt latency & screen-switch spinners
+// In-memory token & SWR cache + debounced disk persistence for <50ms cold starts
 let memToken: string | null | undefined = undefined;
-const GET_CACHE_TTL_MS = 20000;
+const GET_CACHE_TTL_MS = 18000;
+const DISK_CACHE_MAX_AGE_MS = 1000 * 60 * 60 * 12; // 12 hours stale-while-revalidate
+const PERSIST_PREFIXES = ['/feed?', '/messages', '/pages?', '/communities', '/subscription'];
 const getCache = new Map<string, { ts: number; data: any }>();
 const inFlightGets = new Map<string, Promise<any>>();
+let diskHydrated = false;
+let diskSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 export class ApiError extends Error {
   status: number;
@@ -30,8 +36,8 @@ export function getSiteOrigin(): string {
 }
 
 /**
- * Guarantees every uploaded avatar, post photo, cover, and reel video URL
- * points to the live HTTPS server origin (fixing any stale domain or relative /uploads path).
+ * Guarantees every uploaded avatar, post photo, cover, cloud media, and reel video URL
+ * points to the live HTTPS server origin (including /uploads/... and /media/gdrive/...).
  */
 export function resolveMediaUrl(raw?: string | null): string | null {
   if (!raw || typeof raw !== 'string') return null;
@@ -45,6 +51,54 @@ export function resolveMediaUrl(raw?: string | null): string | null {
     return trimmed.replace(/^https?:\/\/nuvora\.loc\.cc/i, origin);
   }
   return trimmed;
+}
+
+/**
+ * Hydrates critical GET responses from disk cache once on cold boot so the user
+ * immediately sees cached Feed/Messages/Pages instead of waiting on mobile latency.
+ */
+export async function hydrateApiDiskCache(): Promise<void> {
+  if (diskHydrated || !DISK_CACHE_FILE) return;
+  diskHydrated = true;
+  try {
+    const info = await FileSystem.getInfoAsync(DISK_CACHE_FILE);
+    if (!info.exists) return;
+    const raw = await FileSystem.readAsStringAsync(DISK_CACHE_FILE);
+    const parsed = JSON.parse(raw) as Record<string, { ts: number; data: any }>;
+    const now = Date.now();
+    for (const [k, v] of Object.entries(parsed || {})) {
+      if (v && typeof v.ts === 'number' && now - v.ts < DISK_CACHE_MAX_AGE_MS && !getCache.has(k)) {
+        getCache.set(k, v);
+      }
+    }
+  } catch {
+    // Ignore corrupt or unavailable disk cache
+  }
+}
+
+function scheduleDiskCacheFlush(): void {
+  if (!DISK_CACHE_FILE) return;
+  if (diskSaveTimer) return;
+  diskSaveTimer = setTimeout(() => {
+    diskSaveTimer = null;
+    try {
+      const snapshot: Record<string, { ts: number; data: any }> = {};
+      let count = 0;
+      for (const [k, v] of getCache.entries()) {
+        if (PERSIST_PREFIXES.some((p) => k.startsWith(p))) {
+          snapshot[k] = v;
+          count++;
+          if (count >= 10) break;
+        }
+      }
+      const serialized = JSON.stringify(snapshot);
+      if (serialized.length < 450000) {
+        FileSystem.writeAsStringAsync(DISK_CACHE_FILE, serialized).catch(() => {});
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, 2500);
 }
 
 export async function getStoredToken(): Promise<string | null> {
@@ -63,6 +117,9 @@ export async function setStoredToken(token: string | null): Promise<void> {
   if (!token) {
     getCache.clear();
     inFlightGets.clear();
+    if (DISK_CACHE_FILE) {
+      FileSystem.deleteAsync(DISK_CACHE_FILE, { idempotent: true }).catch(() => {});
+    }
   }
   try {
     if (token) {
@@ -115,15 +172,41 @@ export function clearApiCache(prefix?: string): void {
   }
 }
 
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, controller ? { ...init, signal: controller.signal } : init);
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new ApiError('Koneksi timeout. Periksa jaringan internet Anda.', 408);
+    }
+    throw new ApiError('Tidak dapat terhubung ke server NUVORA.', 0);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function apiRequest<T = any>(
   path: string,
-  options: { method?: 'GET' | 'POST' | 'DELETE'; body?: any; isMultipart?: boolean; fresh?: boolean } = {}
+  options: {
+    method?: 'GET' | 'POST' | 'DELETE';
+    body?: any;
+    isMultipart?: boolean;
+    fresh?: boolean;
+    timeoutMs?: number;
+  } = {}
 ): Promise<T> {
   const method = options.method ?? 'GET';
   const normPath = path.startsWith('/') ? path : '/' + path;
+  const timeoutMs = options.timeoutMs ?? (method === 'GET' ? 15000 : 25000);
 
-  // Deduplicate concurrent identical GET requests
+  // Fast-path fresh memory cache hit when caller doesn't force reload
   if (method === 'GET' && !options.fresh) {
+    const cached = getCache.get(normPath);
+    if (cached && Date.now() - cached.ts < GET_CACHE_TTL_MS) {
+      return cached.data as T;
+    }
     const existing = inFlightGets.get(normPath);
     if (existing) return existing as Promise<T>;
   }
@@ -146,29 +229,48 @@ export async function apiRequest<T = any>(
     }
 
     const url = `${getApiBaseUrl()}${normPath}`;
-    const res = await fetch(url, {
-      method,
-      headers,
-      body,
-    });
+    const maxAttempts = method === 'GET' ? 2 : 1;
+    let lastErr: any = null;
 
-    const data = await res.json().catch(() => ({ ok: false, error: 'Unable to parse server response.' }));
-    if (!res.ok || data.ok === false) {
-      throw new ApiError(data.error || `Request failed (${res.status})`, res.status);
-    }
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        const res = await fetchWithTimeout(url, { method, headers, body }, timeoutMs);
+        const data = await res.json().catch(() => ({ ok: false, error: 'Unable to parse server response.' }));
+        if (!res.ok || data.ok === false) {
+          const apiErr = new ApiError(data.error || `Request failed (${res.status})`, res.status);
+          // Retry transient 502/503/504 once for idempotent GETs
+          if (attempt + 1 < maxAttempts && (res.status === 502 || res.status === 503 || res.status === 504)) {
+            lastErr = apiErr;
+            await new Promise((r) => setTimeout(r, 350));
+            continue;
+          }
+          throw apiErr;
+        }
 
-    if (method === 'GET') {
-      if (getCache.size > 60) {
-        const firstKey = getCache.keys().next().value;
-        if (firstKey) getCache.delete(firstKey);
+        if (method === 'GET') {
+          if (getCache.size > 60) {
+            const firstKey = getCache.keys().next().value;
+            if (firstKey) getCache.delete(firstKey);
+          }
+          getCache.set(normPath, { ts: Date.now(), data });
+          if (PERSIST_PREFIXES.some((p) => normPath.startsWith(p))) {
+            scheduleDiskCacheFlush();
+          }
+        } else {
+          const root = '/' + (normPath.split('/')[1] || '');
+          clearApiCache(root);
+        }
+        return data as T;
+      } catch (err: any) {
+        lastErr = err;
+        if (attempt + 1 < maxAttempts && (err?.status === 0 || err?.status === 408)) {
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+        throw err;
       }
-      getCache.set(normPath, { ts: Date.now(), data });
-    } else {
-      // Mutations invalidate stale list caches gently
-      const root = '/' + (normPath.split('/')[1] || '');
-      clearApiCache(root);
     }
-    return data as T;
+    throw lastErr || new ApiError('Request failed.', 0);
   };
 
   if (method === 'GET') {

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { resolveMediaUrl } from '@/api/client';
 import { BrandColors } from '@/theme/tokens';
@@ -17,24 +17,33 @@ export const Avatar = React.memo(function Avatar({ uri, name, size = 40 }: Avata
     setFailed(false);
   }, [resolved]);
 
-  const initials =
-    (name || 'N')
-      .replace(/[^a-zA-Z0-9 ]/g, '')
-      .trim()
-      .slice(0, 2)
-      .toUpperCase() || 'N';
+  const initials = useMemo(
+    () =>
+      (name || 'N')
+        .replace(/[^a-zA-Z0-9 ]/g, '')
+        .trim()
+        .slice(0, 2)
+        .toUpperCase() || 'N',
+    [name]
+  );
+
+  const imgStyle = useMemo(
+    () => ({
+      width: size,
+      height: size,
+      borderRadius: size / 2,
+      backgroundColor: BrandColors.surfaceDarkElevated,
+    }),
+    [size]
+  );
 
   if (resolved && !failed) {
     return (
       <Image
         source={{ uri: resolved }}
+        fadeDuration={0}
         onError={() => setFailed(true)}
-        style={{
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: BrandColors.surfaceDarkElevated,
-        }}
+        style={imgStyle}
       />
     );
   }

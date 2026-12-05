@@ -3,7 +3,7 @@
     "name": "NUVORA",
     "slug": "nuvora",
     "owner": "gabrielhrz",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "jsEngine": "hermes",
     "orientation": "portrait",
     "scheme": "nuvora",
@@ -21,6 +21,7 @@
         "applinks:mierunai.dev"
       ],
       "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true,
         "NSCameraUsageDescription": "NUVORA uses your camera for live streaming, stories, and photos.",
         "NSMicrophoneUsageDescription": "NUVORA uses your microphone for voice notes and live streaming.",
         "NSPhotoLibraryUsageDescription": "NUVORA accesses your photo library so you can share images in posts, stories, and messages."
@@ -28,7 +29,7 @@
     },
     "android": {
       "package": "dev.mierunai.nuvora",
-      "versionCode": 20100,
+      "versionCode": 20200,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#11131B"
@@ -62,6 +63,11 @@
               "scheme": "https",
               "host": "mierunai.dev",
               "pathPrefix": "/c/"
+            },
+            {
+              "scheme": "https",
+              "host": "mierunai.dev",
+              "pathPrefix": "/p/"
             }
           ],
           "category": [
@@ -100,7 +106,7 @@
       "tsconfigPaths": true
     },
     "extra": {
-      "versionName": "KuroFrost 1.1",
+      "versionName": "KuroFrost 2.0",
       "apiUrl": "https://mierunai.dev/api/v1",
       "updateUrl": "https://dash.mierunai.dev/api/nuvora.php"
     }

@@ -14,6 +14,7 @@ import {
   MoreHorizontal,
   Pencil,
   Pin,
+  Play,
   Repeat2,
   ThumbsUp,
   Trash2,
@@ -123,6 +124,9 @@ const PostCardInner = function PostCard({
   const [localMuted, setLocalMuted] = useState(Boolean(post.is_muted_notif));
   const [wasEdited, setWasEdited] = useState(Boolean(post.updated_at && post.updated_at !== post.created_at));
   const [hidden, setHidden] = useState(false);
+
+  // Lightbox image & lazy click-to-play video (never mounts ExoPlayer until user taps Play!)
+  const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
 
   // Facebook-style Post Options Bottom Sheet (Image 2)
   const [menuOpen, setMenuOpen] = useState(false);
@@ -361,18 +365,44 @@ const PostCardInner = function PostCard({
             if (!mediaUrl) return null;
             return m.media_type === 'video' ? (
               <View key={m.id} style={styles.videoBox}>
-                <Video
-                  source={{ uri: mediaUrl }}
-                  style={styles.videoPlayer}
-                  useNativeControls
-                  resizeMode={ResizeMode.CONTAIN}
-                  shouldPlay={false}
-                />
+                {playingVideoId === m.id ? (
+                  <Video
+                    source={{ uri: mediaUrl }}
+                    style={styles.videoPlayer}
+                    useNativeControls
+                    resizeMode={ResizeMode.CONTAIN}
+                    shouldPlay
+                  />
+                ) : (
+                  <Pressable
+                    onPress={() => setPlayingVideoId(m.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Putar video"
+                    style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0E1018' }}
+                  >
+                    <View
+                      style={{
+                        width: 58,
+                        height: 58,
+                        borderRadius: 29,
+                        backgroundColor: 'rgba(128,103,235,0.9)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Play size={26} color="#FFFFFF" fill="#FFFFFF" />
+                    </View>
+                    <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '700', marginTop: 10 }}>
+                      Ketuk untuk memutar video
+                    </Text>
+                  </Pressable>
+                )}
               </View>
             ) : (
               <Pressable key={m.id} onPress={() => setViewerImg(mediaUrl)}>
                 <Image
                   source={{ uri: mediaUrl }}
+                  fadeDuration={0}
                   style={[styles.mediaImg, { backgroundColor: palette.surface }]}
                   resizeMode={post.media && post.media.length === 1 ? 'contain' : 'cover'}
                 />
@@ -473,8 +503,9 @@ const PostCardInner = function PostCard({
         </View>
       </View>
 
-      {/* Threads-Style Post Options Menu (No useless drag handle, spacious padding) */}
-      <Modal visible={menuOpen} animationType="fade" transparent onRequestClose={() => setMenuOpen(false)}>
+      {/* Conditionally mounted modals: saves ~60 hidden native Modal host views across feed */}
+      {menuOpen && (
+      <Modal visible animationType="fade" transparent onRequestClose={() => setMenuOpen(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setMenuOpen(false)}>
           <Pressable style={[styles.optionSheet, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => {}}>
 
@@ -570,9 +601,10 @@ const PostCardInner = function PostCard({
           </Pressable>
         </Pressable>
       </Modal>
+      )}
 
-      {/* Quick Edit Privacy Modal */}
-      <Modal visible={privacyOpen} animationType="fade" transparent onRequestClose={() => setPrivacyOpen(false)}>
+      {privacyOpen && (
+      <Modal visible animationType="fade" transparent onRequestClose={() => setPrivacyOpen(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setPrivacyOpen(false)}>
           <Pressable style={[styles.modalSheet, { backgroundColor: palette.surface }]} onPress={() => {}}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
@@ -609,9 +641,10 @@ const PostCardInner = function PostCard({
           </Pressable>
         </Pressable>
       </Modal>
+      )}
 
-      {/* Edit Post Modal */}
-      <Modal visible={editOpen} animationType="slide" transparent>
+      {editOpen && (
+      <Modal visible animationType="slide" transparent onRequestClose={() => setEditOpen(false)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalSheet, { backgroundColor: palette.surface }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -658,18 +691,20 @@ const PostCardInner = function PostCard({
           </View>
         </View>
       </Modal>
+      )}
 
-      {/* Full-Screen Image Viewer */}
-      <Modal visible={Boolean(viewerImg)} animationType="fade" transparent>
+      {Boolean(viewerImg) && (
+      <Modal visible animationType="fade" transparent onRequestClose={() => setViewerImg(null)}>
         <View style={styles.lightbox}>
           <Pressable onPress={() => setViewerImg(null)} style={styles.lightboxClose}>
             <X size={24} color="#FFF" />
           </Pressable>
           {viewerImg ? (
-            <Image source={{ uri: viewerImg }} style={{ width: '96%', height: '82%' }} resizeMode="contain" />
+            <Image source={{ uri: viewerImg }} fadeDuration={0} style={{ width: '96%', height: '82%' }} resizeMode="contain" />
           ) : null}
         </View>
       </Modal>
+      )}
     </View>
   );
 }
@@ -737,7 +772,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
     overflow: 'hidden',
   },
-  count: { fontSize: 13, fontWeight: '700' },
+  count: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'flex-end', padding: 12 },
   optionSheet: { borderRadius: 20, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 8 },
   optRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingHorizontal: 8, paddingVertical: 12 },
@@ -751,4 +786,22 @@ const styles = StyleSheet.create({
   lightboxClose: { position: 'absolute', top: 48, right: 20, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
 });
 
-export const PostCard = React.memo(PostCardInner);
+export const PostCard = React.memo(PostCardInner, (prev, next) => {
+  return (
+    prev.post.id === next.post.id &&
+    prev.post.content === next.post.content &&
+    prev.post.reactions_count === next.post.reactions_count &&
+    prev.post.comments_count === next.post.comments_count &&
+    prev.post.reposts_count === next.post.reposts_count &&
+    prev.post.user_reaction === next.post.user_reaction &&
+    prev.post.is_bookmarked === next.post.is_bookmarked &&
+    prev.post.is_pinned === next.post.is_pinned &&
+    prev.post.visibility === next.post.visibility &&
+    prev.post.poll === next.post.poll &&
+    (prev.post.media?.length ?? 0) === (next.post.media?.length ?? 0) &&
+    prev.palette.mode === next.palette.mode &&
+    prev.palette.bg === next.palette.bg &&
+    prev.allowPin === next.allowPin &&
+    prev.alwaysExpanded === next.alwaysExpanded
+  );
+});

@@ -20,10 +20,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { Image as ImageIcon, Plus, Send, Sparkles, Trash2, X } from 'lucide-react-native';
 import { apiRequest, getCachedApiResponse, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
+import { FeedSkeleton } from '@/components/FeedSkeleton';
 import { PostCard } from '@/components/PostCard';
 import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/ReactionBadge';
 import { SwipeTabView } from '@/components/SwipeTabView';
 import { t } from '@/i18n';
+import { notifyScrollActive, notifyScrollIdle } from '@/lib/perfBus';
 import { useAppStore } from '@/store/useAppStore';
 import { Elevation, Radius, useNuvoraTheme } from '@/theme/tokens';
 import { PostItem, StoryItem } from '@/types/models';
@@ -55,6 +57,7 @@ export default function HomeFeedScreen() {
   const [dailyPrompt, setDailyPrompt] = useState<{ tag: string; prompt: string; date: string } | null>(() => initialCache?.daily_prompt || null);
   const [loading, setLoading] = useState(!initialCache?.posts?.length);
   const [refreshing, setRefreshing] = useState(false);
+  const [feedError, setFeedError] = useState<string | null>(null);
 
   // Facebook-style Post Composer Modal + Optional Poll
   const [composerOpen, setComposerOpen] = useState(false);
@@ -130,13 +133,14 @@ export default function HomeFeedScreen() {
         setLoading(true);
       }
       try {
+        setFeedError(null);
         const res = await apiRequest<{ posts: PostItem[]; stories: StoryItem[]; daily_prompt?: any }>(path, { fresh: true });
         setPosts(res.posts || []);
         setStories(res.stories || []);
         if (res.daily_prompt) setDailyPrompt(res.daily_prompt);
       } catch (err: any) {
-        if (err?.status !== 401 && !cached?.posts?.length) {
-          Alert.alert('Feed Error', err?.message || 'Unable to load feed.');
+        if (err?.status !== 401) {
+          setFeedError(err?.message || 'Gagal menyegarkan feed. Menampilkan data tersimpan.');
         }
       } finally {
         setLoading(false);
@@ -370,6 +374,159 @@ export default function HomeFeedScreen() {
     }
   };
 
+  const keyExtractor = useCallback((item: PostItem) => item.id, []);
+
+  const handleRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadFeed(false);
+  }, [loadFeed]);
+
+  const listHeader = useMemo(() => {
+    if (!user) return null;
+    return (
+      <View>
+        {feedError && (
+          <Pressable
+            onPress={() => loadFeed(false)}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: 14,
+              paddingVertical: 10,
+              borderRadius: 12,
+              backgroundColor: palette.dangerSoft,
+              marginBottom: 12,
+            }}
+          >
+            <Text style={{ color: palette.danger, fontSize: 12.5, fontWeight: '700', flex: 1 }} numberOfLines={2}>
+              {feedError}
+            </Text>
+            <Text style={{ color: palette.danger, fontSize: 12, fontWeight: '800', marginLeft: 10 }}>Coba Lagi</Text>
+          </Pressable>
+        )}
+
+        <View style={styles.topRow}>
+          <View style={[styles.segmentedBar, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            {(['for_you', 'friends'] as const).map((key) => {
+              const active = tab === key;
+              const label = key === 'for_you' ? t(locale, 'forYou') : t(locale, 'friends');
+              return (
+                <Pressable
+                  key={key}
+                  onPress={() => setTab(key)}
+                  android_ripple={{ color: palette.ripple }}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  style={({ pressed }) => [
+                    styles.segmentBtn,
+                    active && { backgroundColor: palette.violetSoft },
+                    { opacity: pressed ? 0.85 : 1 },
+                  ]}
+                >
+                  <Text style={{ color: active ? palette.violet : palette.muted, fontWeight: active ? '800' : '600', fontSize: 13 }}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {dailyPrompt && (
+          <Pressable
+            onPress={() => {
+              setContent(`${dailyPrompt.tag} `);
+              setComposerOpen(true);
+            }}
+            android_ripple={{ color: palette.ripple }}
+            style={({ pressed }) => [
+              styles.sparkCard,
+              palette.mode === 'light' && Elevation.card,
+              { backgroundColor: palette.surface, borderColor: palette.border, opacity: pressed ? 0.9 : 1 },
+            ]}
+          >
+            <View style={[styles.sparkIconBox, { backgroundColor: palette.mintSoft }]}>
+              <Sparkles size={18} color={palette.mint} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: palette.mint, fontSize: 11, fontWeight: '800', letterSpacing: 0.4 }}>
+                DAILY SPARK · {dailyPrompt.date}
+              </Text>
+              <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14, marginTop: 2, lineHeight: 20 }}>
+                {dailyPrompt.prompt}
+              </Text>
+            </View>
+            <View style={[styles.sparkCta, { backgroundColor: palette.violetSoft }]}>
+              <Text style={{ color: palette.violet, fontWeight: '800', fontSize: 12 }}>Jawab</Text>
+            </View>
+          </Pressable>
+        )}
+
+        {/* 24-Hour Stories / Status Strip */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.storiesRow}>
+          <Pressable onPress={() => setStoryComposerOpen(true)} style={styles.storyItem}>
+            <View style={[styles.storyRing, { borderColor: palette.violet, borderStyle: 'dashed' }]}>
+              <View style={[styles.addStoryCircle, { backgroundColor: palette.violetSoft }]}>
+                <Plus size={22} color={palette.violet} />
+              </View>
+            </View>
+            <Text style={[styles.storyName, { color: palette.text }]} numberOfLines={1}>
+              Buat Status
+            </Text>
+          </Pressable>
+
+          {storyGroups.map((grp, gIdx) => (
+            <Pressable
+              key={grp.author_id}
+              onPress={() => {
+                setViewerPos({ gIdx, sIdx: 0 });
+                const first = grp.items[0];
+                if (first) apiRequest(`/stories/${first.id}/view`, { method: 'POST' }).catch(() => {});
+              }}
+              style={styles.storyItem}
+            >
+              <View style={[styles.storyRing, { borderColor: grp.all_viewed ? palette.border : palette.mint, position: 'relative' }]}>
+                <Avatar uri={grp.avatar_url} name={grp.display_name} size={52} />
+                {grp.items.length > 1 && (
+                  <View style={{ position: 'absolute', bottom: -2, right: -2, minWidth: 19, height: 19, borderRadius: 10, paddingHorizontal: 4, backgroundColor: palette.violet, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: palette.bg }}>
+                    <Text style={{ color: '#FFF', fontSize: 10, fontWeight: '800' }}>{grp.items.length}</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={[styles.storyName, { color: palette.text }]} numberOfLines={1}>
+                {grp.display_name}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        {/* Quick Composer Trigger Bar */}
+        <Pressable
+          onPress={() => setComposerOpen(true)}
+          android_ripple={{ color: palette.ripple }}
+          accessibilityRole="button"
+          accessibilityLabel={t(locale, 'composePlaceholder')}
+          style={({ pressed }) => [
+            styles.quickCompose,
+            palette.mode === 'light' && Elevation.card,
+            { backgroundColor: palette.surface, borderColor: palette.border, opacity: pressed ? 0.9 : 1 },
+          ]}
+        >
+          <Avatar uri={user.avatar_url} name={user.display_name} size={38} />
+          <View style={[styles.composeFakeInput, { backgroundColor: palette.elevated }]}>
+            <Text style={{ color: palette.muted, fontSize: 14 }} numberOfLines={1}>
+              {t(locale, 'composePlaceholder')}
+            </Text>
+          </View>
+          <View style={[styles.composeMediaChip, { backgroundColor: palette.mintSoft }]}>
+            <ImageIcon size={19} color={palette.mint} />
+          </View>
+        </Pressable>
+      </View>
+    );
+  }, [user, feedError, loadFeed, palette, tab, locale, dailyPrompt, storyGroups]);
+
   if (!user) return null;
 
   return (
@@ -378,147 +535,29 @@ export default function HomeFeedScreen() {
       <FlatList<PostItem>
         ref={listRef}
         data={posts}
-        keyExtractor={(item: PostItem) => item.id}
+        keyExtractor={keyExtractor}
         contentContainerStyle={{ padding: 14, paddingBottom: 108 }}
-        initialNumToRender={5}
-        maxToRenderPerBatch={5}
+        initialNumToRender={4}
+        maxToRenderPerBatch={3}
+        updateCellsBatchingPeriod={50}
         windowSize={5}
         removeClippedSubviews={Platform.OS === 'android'}
         keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={notifyScrollActive}
+        onMomentumScrollBegin={notifyScrollActive}
+        onScrollEndDrag={() => notifyScrollIdle(220)}
+        onMomentumScrollEnd={() => notifyScrollIdle(180)}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              loadFeed(false);
-            }}
+            onRefresh={handleRefresh}
             tintColor={palette.violet}
           />
         }
-        ListHeaderComponent={
-          <View>
-            <View style={styles.topRow}>
-              <View style={[styles.segmentedBar, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                {(['for_you', 'friends'] as const).map((key) => {
-                  const active = tab === key;
-                  const label = key === 'for_you' ? t(locale, 'forYou') : t(locale, 'friends');
-                  return (
-                    <Pressable
-                      key={key}
-                      onPress={() => setTab(key)}
-                      android_ripple={{ color: palette.ripple }}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                      style={({ pressed }) => [
-                        styles.segmentBtn,
-                        active && { backgroundColor: palette.violetSoft },
-                        { opacity: pressed ? 0.85 : 1 },
-                      ]}
-                    >
-                      <Text style={{ color: active ? palette.violet : palette.muted, fontWeight: active ? '800' : '600', fontSize: 13 }}>
-                        {label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {dailyPrompt && (
-              <Pressable
-                onPress={() => {
-                  setContent(`${dailyPrompt.tag} `);
-                  setComposerOpen(true);
-                }}
-                android_ripple={{ color: palette.ripple }}
-                style={({ pressed }) => [
-                  styles.sparkCard,
-                  palette.mode === 'light' && Elevation.card,
-                  { backgroundColor: palette.surface, borderColor: palette.border, opacity: pressed ? 0.9 : 1 },
-                ]}
-              >
-                <View style={[styles.sparkIconBox, { backgroundColor: palette.mintSoft }]}>
-                  <Sparkles size={18} color={palette.mint} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: palette.mint, fontSize: 11, fontWeight: '800', letterSpacing: 0.4 }}>
-                    DAILY SPARK · {dailyPrompt.date}
-                  </Text>
-                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14, marginTop: 2, lineHeight: 20 }}>
-                    {dailyPrompt.prompt}
-                  </Text>
-                </View>
-                <View style={[styles.sparkCta, { backgroundColor: palette.violetSoft }]}>
-                  <Text style={{ color: palette.violet, fontWeight: '800', fontSize: 12 }}>Jawab</Text>
-                </View>
-              </Pressable>
-            )}
-
-            {/* 24-Hour Stories / Status Strip */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.storiesRow}>
-              <Pressable onPress={() => setStoryComposerOpen(true)} style={styles.storyItem}>
-                <View style={[styles.storyRing, { borderColor: palette.violet, borderStyle: 'dashed' }]}>
-                  <View style={[styles.addStoryCircle, { backgroundColor: palette.violetSoft }]}>
-                    <Plus size={22} color={palette.violet} />
-                  </View>
-                </View>
-                <Text style={[styles.storyName, { color: palette.text }]} numberOfLines={1}>
-                  Buat Status
-                </Text>
-              </Pressable>
-
-              {storyGroups.map((grp, gIdx) => (
-                <Pressable
-                  key={grp.author_id}
-                  onPress={() => {
-                    setViewerPos({ gIdx, sIdx: 0 });
-                    const first = grp.items[0];
-                    if (first) apiRequest(`/stories/${first.id}/view`, { method: 'POST' }).catch(() => {});
-                  }}
-                  style={styles.storyItem}
-                >
-                  <View style={[styles.storyRing, { borderColor: grp.all_viewed ? palette.border : palette.mint, position: 'relative' }]}>
-                    <Avatar uri={grp.avatar_url} name={grp.display_name} size={52} />
-                    {grp.items.length > 1 && (
-                      <View style={{ position: 'absolute', bottom: -2, right: -2, minWidth: 19, height: 19, borderRadius: 10, paddingHorizontal: 4, backgroundColor: palette.violet, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: palette.bg }}>
-                        <Text style={{ color: '#FFF', fontSize: 10, fontWeight: '800' }}>{grp.items.length}</Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text style={[styles.storyName, { color: palette.text }]} numberOfLines={1}>
-                    {grp.display_name}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-
-            {/* Quick Composer Trigger Bar */}
-            <Pressable
-              onPress={() => setComposerOpen(true)}
-              android_ripple={{ color: palette.ripple }}
-              accessibilityRole="button"
-              accessibilityLabel={t(locale, 'composePlaceholder')}
-              style={({ pressed }) => [
-                styles.quickCompose,
-                palette.mode === 'light' && Elevation.card,
-                { backgroundColor: palette.surface, borderColor: palette.border, opacity: pressed ? 0.9 : 1 },
-              ]}
-            >
-              <Avatar uri={user.avatar_url} name={user.display_name} size={38} />
-              <View style={[styles.composeFakeInput, { backgroundColor: palette.elevated }]}>
-                <Text style={{ color: palette.muted, fontSize: 14 }} numberOfLines={1}>
-                  {t(locale, 'composePlaceholder')}
-                </Text>
-              </View>
-              <View style={[styles.composeMediaChip, { backgroundColor: palette.mintSoft }]}>
-                <ImageIcon size={19} color={palette.mint} />
-              </View>
-            </Pressable>
-          </View>
-        }
+        ListHeaderComponent={listHeader}
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator size="large" color={palette.violet} style={{ marginTop: 40 }} />
+            <FeedSkeleton palette={palette} count={3} />
           ) : (
             <View style={[styles.emptyBox, { borderColor: palette.border }]}>
               <Text style={{ color: palette.muted, textAlign: 'center' }}>{t(locale, 'emptyFeed')}</Text>
@@ -528,8 +567,9 @@ export default function HomeFeedScreen() {
         renderItem={renderPostItem}
       />
 
-      {/* Facebook-style Post Composer Modal */}
-      <Modal visible={composerOpen} animationType="slide">
+      {/* Conditionally mount Modals only when open (zero wasted Android Dialog view hierarchy) */}
+      {composerOpen && (
+      <Modal visible animationType="slide" onRequestClose={() => setComposerOpen(false)}>
         <View style={[styles.fbModal, { backgroundColor: palette.bg }]}>
           <View style={[styles.fbHeader, { borderBottomColor: palette.border, backgroundColor: palette.surface }]}>
             <Pressable onPress={() => setComposerOpen(false)}>
@@ -626,9 +666,11 @@ export default function HomeFeedScreen() {
           )}
         </View>
       </Modal>
+      )}
 
       {/* Create Story / Status Modal */}
-      <Modal visible={storyComposerOpen} animationType="slide" transparent>
+      {storyComposerOpen && (
+      <Modal visible animationType="slide" transparent onRequestClose={() => setStoryComposerOpen(false)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalSheet, { backgroundColor: palette.surface }]}>
             <View style={styles.modalHeader}>
@@ -679,9 +721,11 @@ export default function HomeFeedScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
       {/* Grouped Story Viewer Modal (Swipe Left/Right + Segmented Progress Bars + Reactions & Reply) */}
-      <Modal visible={Boolean(activeStory)} animationType="fade" transparent onRequestClose={() => setViewerPos(null)}>
+      {Boolean(activeStory) && (
+      <Modal visible animationType="fade" transparent onRequestClose={() => setViewerPos(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalSheet, { backgroundColor: '#191C28' }]}>
             {activeGroup && viewerPos && (
@@ -774,6 +818,7 @@ export default function HomeFeedScreen() {
           </View>
         </View>
       </Modal>
+      )}
       {/* Material 3 Primary Compose FAB */}
       <Pressable
         onPress={() => setComposerOpen(true)}

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, AppState, Dimensions, Image, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, Image, PanResponder, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Ellipse, Line, Path, Polygon, Rect } from 'react-native-svg';
 import { getSiteOrigin } from '@/api/client';
+import { isListScrolling, isReducedMotionPreferred } from '@/lib/perfBus';
 import { useAppStore } from '@/store/useAppStore';
 import { SHIMEJI_THEMES, ThemePalette, ThemePreference, useNuvoraTheme } from '@/theme/tokens';
 
@@ -133,7 +134,7 @@ function ShimejiBuddy({
   theme: ThemePreference;
   palette: ThemePalette;
 }) {
-  const dims = Dimensions.get('window');
+  const dims = useWindowDimensions();
   const floorY = Math.max(120, dims.height - 114);
   const usableW = Math.max(80, dims.width - PET_SIZE - 16);
   const startX = Math.round(8 + (usableW * (index + 0.5)) / Math.max(1, total));
@@ -147,18 +148,17 @@ function ShimejiBuddy({
   const climbTicksRef = useRef(0);
   const dragOrigin = useRef({ x: 0, y: 0 });
   const movedRef = useRef(false);
+  const lastFrameRef = useRef('0000');
 
   const animPos = useRef(new Animated.ValueXY({ x: posX.current, y: posY.current })).current;
   const bobAnim = useRef(new Animated.Value(0)).current;
-  const winRef = useRef(Dimensions.get('window'));
+  const winRef = useRef(dims);
+  winRef.current = dims;
   const [facingRight, setFacingRight] = useState(velX.current > 0);
   const [kuromiFrame, setKuromiFrame] = useState('0000');
   const [speech, setSpeech] = useState<string | null>(null);
 
   useEffect(() => {
-    const dimSub = Dimensions.addEventListener('change', ({ window }) => {
-      winRef.current = window;
-    });
     let tick = index * 11;
     let frameIdx = index * 2;
     let appActive = AppState.currentState === 'active';
@@ -167,7 +167,8 @@ function ShimejiBuddy({
     });
 
     const id = setInterval(() => {
-      if (!appActive) return;
+      // Zero JS work while app is backgrounded, reduced motion is enabled, or user is scrolling a list
+      if (!appActive || isListScrolling() || isReducedMotionPreferred()) return;
       tick++;
       const win = winRef.current;
       const w = win.width;
@@ -239,13 +240,16 @@ function ShimejiBuddy({
       if (theme === 'kuromi') {
         const seq = KUROMI_SEQ[modeRef.current] || KUROMI_SEQ.stand;
         frameIdx = (frameIdx + 1) % seq.length;
-        setKuromiFrame(seq[frameIdx]);
+        const nextFrame = seq[frameIdx];
+        if (nextFrame !== lastFrameRef.current) {
+          lastFrameRef.current = nextFrame;
+          setKuromiFrame(nextFrame);
+        }
       }
-    }, 160);
+    }, 210);
 
     return () => {
       clearInterval(id);
-      dimSub.remove();
       appSub.remove();
     };
   }, [index, theme, animPos, bobAnim]);
@@ -261,7 +265,7 @@ function ShimejiBuddy({
       },
       onPanResponderMove: (_, g) => {
         if (Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4) movedRef.current = true;
-        const win = Dimensions.get('window');
+        const win = winRef.current;
         posX.current = Math.max(4, Math.min(win.width - PET_SIZE - 4, dragOrigin.current.x + g.dx));
         posY.current = Math.max(54, Math.min(win.height - PET_SIZE - 36, dragOrigin.current.y + g.dy));
         animPos.setValue({ x: posX.current, y: posY.current });
@@ -328,7 +332,7 @@ export const ShimejiOverlay = React.memo(function ShimejiOverlay() {
   const showEmojiEffects = useAppStore((s) => s.showEmojiEffects);
   const emojiBurst = useAppStore((s) => s.emojiBurst);
   const palette = useNuvoraTheme(theme);
-  const dims = Dimensions.get('window');
+  const dims = useWindowDimensions();
 
   // Floating Emoji Burst state
   const [burstItems, setBurstItems] = useState<Array<{ id: number; symbol: string; left: number }>>([]);

@@ -1,11 +1,13 @@
 import React, { useEffect, useRef } from 'react';
-import { ActivityIndicator, AppState, View } from 'react-native';
+import { ActivityIndicator, AppState, InteractionManager, View } from 'react-native';
 import { enableFreeze } from 'react-native-screens';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { hydrateApiDiskCache } from '@/api/client';
 import { ShimejiOverlay } from '@/components/ShimejiOverlay';
+import { isListScrolling } from '@/lib/perfBus';
 import { checkAppUpdate } from '@/services/appUpdater';
 import { registerBackgroundNotificationTask, syncNotificationsAndNotify } from '@/services/backgroundNotifications';
 import { registerForPushNotificationsAsync } from '@/services/pushNotifications';
@@ -43,8 +45,17 @@ function navigateFromLink(router: ReturnType<typeof useRouter>, linkUrl?: string
     router.push('/friends');
     return;
   }
-  if (linkUrl.startsWith('/subscription')) {
+  if (linkUrl.startsWith('/subscription') || linkUrl.startsWith('/monetize')) {
     router.push('/subscription');
+    return;
+  }
+  const pageMatch = linkUrl.match(/^\/p\/([a-zA-Z0-9\-_]+)/);
+  if (pageMatch) {
+    router.push(`/page/${pageMatch[1]}` as any);
+    return;
+  }
+  if (linkUrl.startsWith('/pages')) {
+    router.push('/pages' as any);
     return;
   }
   router.push('/notifications');
@@ -64,8 +75,20 @@ export default function RootLayout() {
   const appStateRef = useRef(AppState.currentState);
 
   useEffect(() => {
+    // Hydrate disk SWR cache in parallel with session bootstrap so first paint renders cached Feed in <50ms
+    hydrateApiDiskCache().catch(() => {});
     bootstrap();
-    checkAppUpdate(false).catch(() => {});
+    // Defer non-critical update check after initial screen animations settle (zero cold-start jank)
+    let updateTimer: ReturnType<typeof setTimeout> | null = null;
+    const task = InteractionManager.runAfterInteractions(() => {
+      updateTimer = setTimeout(() => {
+        checkAppUpdate(false).catch(() => {});
+      }, 2800);
+    });
+    return () => {
+      task.cancel();
+      if (updateTimer) clearTimeout(updateTimer);
+    };
   }, [bootstrap]);
 
   useEffect(() => {
@@ -79,10 +102,13 @@ export default function RootLayout() {
   }, [hydrated, userId, segments, router]);
 
   useEffect(() => {
-    if (userId) {
+    if (!userId) return;
+    // Defer push & background task registration until after first screen transition completes
+    const task = InteractionManager.runAfterInteractions(() => {
       registerForPushNotificationsAsync().catch(() => {});
       registerBackgroundNotificationTask().catch(() => {});
-    }
+    });
+    return () => task.cancel();
   }, [userId]);
 
   // Foreground resume sync (pauses cleanly when backgrounded)
@@ -117,21 +143,21 @@ export default function RootLayout() {
     return () => sub.remove();
   }, [router]);
 
-  // Lightweight 12s foreground sync (skips when app is backgrounded & avoids redundant re-renders)
+  // Lightweight 20s foreground sync (skips when backgrounded or while actively scrolling)
   useEffect(() => {
     if (!userId) return;
     let active = true;
 
     const runSync = async () => {
-      if (AppState.currentState !== 'active') return;
+      if (AppState.currentState !== 'active' || isListScrolling()) return;
       const r = await syncNotificationsAndNotify();
       if (active && r) {
         setUnreadCounts(r.unread, r.unreadMessages);
       }
     };
 
-    const initial = setTimeout(runSync, 1500);
-    const timer = setInterval(runSync, 12000);
+    const initial = setTimeout(runSync, 2500);
+    const timer = setInterval(runSync, 20000);
     return () => {
       active = false;
       clearTimeout(initial);
@@ -172,6 +198,9 @@ export default function RootLayout() {
           <Stack.Screen name="chat/[id]" options={{ title: 'Conversation' }} />
           <Stack.Screen name="user/[username]" options={{ title: 'Profile' }} />
           <Stack.Screen name="group/[slug]" options={{ title: 'Grup NUVORA' }} />
+          <Stack.Screen name="pages" options={{ title: 'Halaman Kreator & Bisnis' }} />
+          <Stack.Screen name="page/[slug]" options={{ title: 'Halaman NUVORA' }} />
+          <Stack.Screen name="call/[id]" options={{ title: 'Panggilan NUVORA', headerShown: false }} />
           <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
           <Stack.Screen name="friends" options={{ title: 'Friends & Requests' }} />
           <Stack.Screen name="identity-studio" options={{ title: 'Identity Studio' }} />

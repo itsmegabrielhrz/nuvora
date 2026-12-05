@@ -4,6 +4,7 @@ import {
   Alert,
   FlatList,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -13,10 +14,11 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Plus, Search, Trash2, Users, X } from 'lucide-react-native';
+import { BellOff, Pin, Plus, Search, Trash2, Users, X } from 'lucide-react-native';
 import { apiRequest, getCachedApiResponse } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { StyledName } from '@/components/StyledName';
+import { notifyScrollActive, notifyScrollIdle } from '@/lib/perfBus';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { ConversationItem } from '@/types/models';
@@ -192,10 +194,19 @@ export default function MessagesScreen() {
         </ScrollView>
       </View>
 
-      <FlatList
+      <FlatList<ConversationItem>
         data={items}
-        keyExtractor={(c) => c.id}
+        keyExtractor={(c: ConversationItem) => c.id}
         contentContainerStyle={{ padding: 14, paddingBottom: 36 }}
+        initialNumToRender={10}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
+        keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={notifyScrollActive}
+        onMomentumScrollBegin={notifyScrollActive}
+        onScrollEndDrag={() => notifyScrollIdle(220)}
+        onMomentumScrollEnd={() => notifyScrollIdle(180)}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load(filter, searchQ)} tintColor={palette.violet} />}
         ListEmptyComponent={
           loading ? (
@@ -233,8 +244,8 @@ export default function MessagesScreen() {
                     fontSize={15}
                     fontWeight="700"
                   />
-                  {Boolean(item.is_pinned) && <Text style={{ fontSize: 11 }}>📌</Text>}
-                  {Boolean(item.is_muted) && <Text style={{ fontSize: 11 }}>🔕</Text>}
+                  {Boolean(item.is_pinned) && <Pin size={12} color={palette.violet} />}
+                  {Boolean(item.is_muted) && <BellOff size={12} color={palette.muted} />}
                 </View>
                 <Text style={{ color: palette.muted, fontSize: 13, marginTop: 2 }} numberOfLines={1}>
                   {item.last_body || 'Tap untuk mulai mengobrol'}

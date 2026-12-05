@@ -49,6 +49,8 @@ export default function UserProfileScreen() {
   const [posts, setPosts] = useState<PostItem[]>([]);
   const [tab, setTab] = useState<'all' | 'photos' | 'reels'>('all');
   const [viewerImg, setViewerImg] = useState<string | null>(null);
+  const [activeHl, setActiveHl] = useState<any | null>(null);
+  const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [followingBusy, setFollowingBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -454,11 +456,18 @@ export default function UserProfileScreen() {
               <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Sorotan</Text>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {highlights.map((hl) => {
+              {highlights.map((hl: any) => {
                 const cu = resolveMediaUrl(hl.cover_url);
                 if (!cu) return null;
                 return (
-                  <Pressable key={hl.id} onPress={() => setViewerImg(cu)} style={[styles.highlightCard, { borderColor: palette.border }]}>
+                  <Pressable
+                    key={hl.id}
+                    onPress={() => {
+                      setActiveHl(hl);
+                      setActiveSlideIdx(0);
+                    }}
+                    style={[styles.highlightCard, { borderColor: palette.border }]}
+                  >
                     <Image source={{ uri: cu }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
                     <View style={styles.highlightScrim}>
                       <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }} numberOfLines={2}>
@@ -554,6 +563,57 @@ export default function UserProfileScreen() {
             </View>
           </Pressable>
         </Pressable>
+      </Modal>
+
+      <Modal visible={Boolean(activeHl)} animationType="fade" transparent onRequestClose={() => setActiveHl(null)}>
+        {activeHl && (() => {
+          const slides: any[] =
+            Array.isArray(activeHl.items) && activeHl.items.length > 0
+              ? activeHl.items
+              : [{ id: 'cover', media_url: activeHl.cover_url, caption: activeHl.title }];
+          const safeIdx = Math.min(activeSlideIdx, Math.max(0, slides.length - 1));
+          const curSlide = slides[safeIdx];
+          const slideUri = resolveMediaUrl(curSlide?.media_url || activeHl.cover_url);
+          return (
+            <View style={{ flex: 1, backgroundColor: '#05070E', paddingTop: 44, paddingBottom: 24, paddingHorizontal: 14 }}>
+              <View style={{ flexDirection: 'row', gap: 4, marginBottom: 12 }}>
+                {slides.map((sl: any, i: number) => (
+                  <View key={sl.id || String(i)} style={{ flex: 1, height: 3, borderRadius: 99, backgroundColor: i <= safeIdx ? '#48D9C1' : 'rgba(255,255,255,0.25)' }} />
+                ))}
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }}>
+                  {activeHl.title} ({safeIdx + 1}/{slides.length})
+                </Text>
+                <Pressable onPress={() => setActiveHl(null)} hitSlop={8}>
+                  <X size={24} color="#FFF" />
+                </Pressable>
+              </View>
+              <View style={{ flex: 1, borderRadius: 16, overflow: 'hidden', backgroundColor: '#111424', justifyContent: 'center', alignItems: 'center' }}>
+                {slideUri ? (
+                  <Image source={{ uri: slideUri }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+                ) : (
+                  <Text style={{ color: '#FFF', fontSize: 16, fontWeight: '700', padding: 20, textAlign: 'center' }}>
+                    {curSlide?.caption || activeHl.title}
+                  </Text>
+                )}
+                <Pressable onPress={() => setActiveSlideIdx((i: number) => Math.max(0, i - 1))} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '32%' }} />
+                <Pressable
+                  onPress={() => {
+                    if (safeIdx + 1 >= slides.length) setActiveHl(null);
+                    else setActiveSlideIdx(safeIdx + 1);
+                  }}
+                  style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '32%' }}
+                />
+                {Boolean(curSlide?.caption) && (
+                  <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 14, backgroundColor: 'rgba(0,0,0,0.65)' }}>
+                    <Text style={{ color: '#FFF', fontSize: 14 }}>{curSlide.caption}</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          );
+        })()}
       </Modal>
 
       <Modal visible={Boolean(viewerImg)} animationType="fade" transparent>

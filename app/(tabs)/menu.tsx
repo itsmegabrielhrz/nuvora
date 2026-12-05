@@ -6,6 +6,7 @@ import {
   BadgeCheck,
   BarChart3,
   Bell,
+  Briefcase,
   ChevronRight,
   Compass,
   Crown,
@@ -18,6 +19,7 @@ import {
   Settings,
   Shield,
   Sun,
+  Wallet,
 } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
@@ -54,6 +56,7 @@ export default function MenuHubScreen() {
       title: 'Jelajah & Sosial',
       items: [
         { label: 'Live Studio', desc: 'Live Kamera & Game', Icon: Radio, route: '/live', badge: 0 },
+        { label: 'Halaman (Pages)', desc: 'Kreator, brand & bisnis', Icon: Briefcase, route: '/pages', badge: 0 },
         { label: 'Groups', desc: 'Grup publik & privat', Icon: Layers, route: '/(tabs)/communities', badge: 0 },
         { label: 'Explore', desc: 'Cari orang & tren', Icon: Compass, route: '/(tabs)/explore', badge: 0 },
         { label: 'Alerts', desc: 'Notifikasi aktivitas', Icon: Bell, route: '/(tabs)/alerts', badge: unreadNotifs },
@@ -73,7 +76,7 @@ export default function MenuHubScreen() {
     {
       title: 'Akun & Pengaturan',
       items: [
-        { label: 'NUVORA Plus', desc: 'Paket & tema eksklusif', Icon: Crown, route: '/subscription', badge: 0 },
+        { label: 'NUVORA Plus & QRIS', desc: 'Paket, Dompet & Monetisasi', Icon: Wallet, route: '/subscription', badge: 0 },
         { label: 'Privacy Center', desc: 'Pengikut & privasi DM', Icon: Shield, route: '/privacy', badge: 0 },
         { label: 'Settings', desc: 'Tema, bahasa & update', Icon: Settings, route: '/settings', badge: 0 },
         ...(user.admin_role ? [{ label: 'Admin Panel', desc: 'Kelola user & sistem', Icon: Shield, route: '/admin', badge: 0 }] : []),
