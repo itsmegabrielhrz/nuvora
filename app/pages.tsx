@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { BadgeCheck, Briefcase, ExternalLink, Plus, Search, Star, Users, X } from 'lucide-react-native';
+import { BadgeCheck, Briefcase, ExternalLink, Plus, Search, Settings, Star, Users, X } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { notifyScrollActive, notifyScrollIdle } from '@/lib/perfBus';
@@ -42,6 +42,7 @@ const DEFAULT_PAGE_CATEGORIES = [
 type PageTabKey = 'discover' | 'trending' | 'popular' | 'new' | 'following' | 'managed';
 
 export default function BrandPagesScreen() {
+  const userId = useAppStore((s) => s.user?.id ?? null);
   const theme = useAppStore((s) => s.theme);
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
@@ -158,6 +159,7 @@ export default function BrandPagesScreen() {
 
   const renderItem = ({ item }: { item: BrandPageItem }) => {
     const coverUri = resolveMediaUrl(item.cover_url);
+    const canManage = Boolean(item.can_manage || tab === 'managed' || (userId && item.owner_id === userId));
     return (
       <Pressable
         onPress={() => router.push(`/page/${item.slug}` as any)}
@@ -190,12 +192,23 @@ export default function BrandPagesScreen() {
                 /p/{item.slug}
               </Text>
             </View>
-            {Boolean(item.cta_label && item.cta_url) && (
+            {canManage ? (
+              <Pressable
+                onPress={(e) => {
+                  e.stopPropagation();
+                  router.push(`/page/${item.slug}?tab=manage` as any);
+                }}
+                style={[styles.ctaPill, { backgroundColor: palette.violet }]}
+              >
+                <Settings size={12} color="#FFF" />
+                <Text style={{ color: '#FFF', fontSize: 11.5, fontWeight: '800' }}>Kelola</Text>
+              </Pressable>
+            ) : Boolean(item.cta_label && item.cta_url) ? (
               <View style={[styles.ctaPill, { backgroundColor: palette.violetSoft }]}>
                 <ExternalLink size={12} color={palette.violet} />
                 <Text style={{ color: palette.violet, fontSize: 11, fontWeight: '700' }}>{item.cta_label}</Text>
               </View>
-            )}
+            ) : null}
           </View>
           {Boolean(item.bio) && (
             <Text style={{ color: palette.muted, fontSize: 13, marginTop: 8, lineHeight: 18 }} numberOfLines={2}>

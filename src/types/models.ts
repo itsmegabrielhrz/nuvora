@@ -260,12 +260,15 @@ export interface BrandPageItem {
   website: string | null;
   contact_email?: string | null;
   contact_phone?: string | null;
-  business_address?: string | null;
+  address?: string | null;
   operating_hours?: string | null;
   social_links_json?: string | null;
-  page_template?: string | null;
+  template_key?: string | null;
   visibility?: 'public' | 'unpublished' | 'unlisted';
-  allow_messages?: number | boolean;
+  messaging_enabled?: number | boolean;
+  reviews_enabled?: number | boolean;
+  welcome_message?: string | null;
+  verification_tier?: string | null;
   cta_label: string | null;
   cta_url: string | null;
   is_verified: number | boolean;
@@ -283,6 +286,14 @@ export interface BrandPageItem {
   created_at?: string;
 }
 
+export interface BrandPageAdmin {
+  user_id: string;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  role: string;
+}
+
 export interface BrandPageReview {
   id: string;
   page_id: string;
@@ -293,8 +304,8 @@ export interface BrandPageReview {
   rating: number;
   recommend?: number | boolean;
   review_text: string | null;
-  owner_reply?: string | null;
-  owner_replied_at?: string | null;
+  reply_text?: string | null;
+  replied_at?: string | null;
   created_at: string;
 }
 
@@ -322,7 +333,7 @@ export interface BrandPageCatalogItem {
   price_idr: number;
   price_label?: string | null;
   image_url?: string | null;
-  external_url?: string | null;
+  cta_url?: string | null;
 }
 
 export interface PaymentCheckout {

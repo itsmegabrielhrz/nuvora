@@ -3,6 +3,7 @@ import { ActivityIndicator, AppState, InteractionManager, View } from 'react-nat
 import { enableFreeze } from 'react-native-screens';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as Notifications from 'expo-notifications';
+import * as SecureStore from 'expo-secure-store';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { hydrateApiDiskCache } from '@/api/client';
@@ -17,6 +18,44 @@ import { useNuvoraTheme } from '@/theme/tokens';
 
 // Freeze off-screen tabs & stack screens natively so switching views is instant with zero background JS work
 enableFreeze(true);
+
+const HANDLED_NOTIF_STORAGE_KEY = 'nuvora_handled_notif_resps_v1';
+const handledNotifKeysMem = new Set<string>();
+
+async function claimNotificationResponseOnce(resp: Notifications.NotificationResponse | null | undefined): Promise<boolean> {
+  if (!resp) return false;
+  if (resp.actionIdentifier && resp.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) {
+    return false;
+  }
+  const id = String(resp.notification?.request?.identifier || '').trim();
+  const title = String(resp.notification?.request?.content?.title || '');
+  const body = String(resp.notification?.request?.content?.body || '');
+  const key = id || `${title}:${body}:${resp.notification?.date ?? ''}`;
+  if (!key || handledNotifKeysMem.has(key)) {
+    return false;
+  }
+  handledNotifKeysMem.add(key);
+  try {
+    const raw = await SecureStore.getItemAsync(HANDLED_NOTIF_STORAGE_KEY);
+    const list: string[] = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(list) && list.includes(key)) {
+      return false;
+    }
+    const next = [...(Array.isArray(list) ? list : []), key].slice(-25);
+    await SecureStore.setItemAsync(HANDLED_NOTIF_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // fallback to memory deduplication
+  }
+  try {
+    const clearFn = (Notifications as any).clearLastNotificationResponseAsync;
+    if (typeof clearFn === 'function') {
+      clearFn().catch(() => {});
+    }
+  } catch {
+    // optional in older expo-notifications builds
+  }
+  return true;
+}
 
 function navigateFromLink(router: ReturnType<typeof useRouter>, linkUrl?: string | null) {
   if (!linkUrl) {
@@ -78,6 +117,8 @@ export default function RootLayout() {
   const palette = useNuvoraTheme(theme);
   const segments = useSegments();
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const appStateRef = useRef(AppState.currentState);
 
   useEffect(() => {
@@ -117,7 +158,7 @@ export default function RootLayout() {
     return () => task.cancel();
   }, [userId]);
 
-  // Foreground resume sync (pauses cleanly when backgrounded)
+  // Foreground resume sync (pauses cleanly when backgrounded; NEVER navigates away from last screen)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
       const prev = appStateRef.current;
@@ -131,18 +172,21 @@ export default function RootLayout() {
             })
             .catch(() => {});
           registerForPushNotificationsAsync().catch(() => {});
-          // Preserve current screen on foreground resume (never forcibly redirect back to Beranda!)
         }
       }
     });
     return () => sub.remove();
-  }, [router, setUnreadCounts]);
+  }, [setUnreadCounts]);
 
-  // Tap on OS Notification Bar (both warm-start AND cold-start from closed app) + live incoming badge bump
+  // Tap on OS Notification Bar — strictly deduplicated per notification identifier so reopening app from
+  // Home/Launcher NEVER replays an old notification tap or jumps to /notifications.
   useEffect(() => {
     const subTap = Notifications.addNotificationResponseReceivedListener((resp) => {
-      const linkUrl = resp.notification.request.content.data?.link_url as string | undefined;
-      navigateFromLink(router, linkUrl);
+      claimNotificationResponseOnce(resp).then((shouldNavigate) => {
+        if (!shouldNavigate || !useAppStore.getState().user) return;
+        const linkUrl = resp.notification.request.content.data?.link_url as string | undefined;
+        navigateFromLink(routerRef.current, linkUrl);
+      });
     });
     const subRecv = Notifications.addNotificationReceivedListener(() => {
       if (useAppStore.getState().user) {
@@ -153,20 +197,25 @@ export default function RootLayout() {
           .catch(() => {});
       }
     });
-    // Handle notification tapped while app was completely killed (cold launch)
+    // Check cold-start notification tap ONCE per process; ignore if already handled or stale
     Notifications.getLastNotificationResponseAsync()
-      .then((resp) => {
+      .then(async (resp) => {
         const linkUrl = resp?.notification?.request?.content?.data?.link_url as string | undefined;
-        if (linkUrl) {
-          setTimeout(() => navigateFromLink(router, linkUrl), 450);
-        }
+        if (!resp || !linkUrl) return;
+        const shouldNavigate = await claimNotificationResponseOnce(resp);
+        if (!shouldNavigate) return;
+        setTimeout(() => {
+          if (useAppStore.getState().user) {
+            navigateFromLink(routerRef.current, linkUrl);
+          }
+        }, 450);
       })
       .catch(() => {});
     return () => {
       subTap.remove();
       subRecv.remove();
     };
-  }, [router, setUnreadCounts]);
+  }, [setUnreadCounts]);
 
   // Lightweight 20s foreground sync (skips when backgrounded or while actively scrolling)
   useEffect(() => {

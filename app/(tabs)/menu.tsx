@@ -55,7 +55,7 @@ export default function MenuHubScreen() {
       title: 'Jelajah & Sosial',
       items: [
         { label: 'Live Studio', desc: 'Live Kamera & Game', Icon: Radio, route: '/live', badge: 0 },
-        { label: 'Halaman (Pages)', desc: 'Kreator, brand & bisnis', Icon: Briefcase, route: '/pages', badge: 0 },
+        { label: 'Kelola Halaman', desc: 'Buat & atur halaman', Icon: Briefcase, route: '/pages', badge: 0 },
         { label: 'Groups', desc: 'Grup publik & privat', Icon: Layers, route: '/(tabs)/communities', badge: 0 },
         { label: 'Explore', desc: 'Cari orang & tren', Icon: Compass, route: '/(tabs)/explore', badge: 0 },
         { label: 'Messages', desc: 'Pesan langsung & grup', Icon: MessageCircle, route: '/(tabs)/messages', badge: unreadMessages },

@@ -537,7 +537,7 @@ export default function HomeFeedScreen() {
         ref={listRef}
         data={posts}
         keyExtractor={keyExtractor}
-        contentContainerStyle={{ padding: 14, paddingBottom: 108 }}
+        contentContainerStyle={{ padding: 14, paddingBottom: 32 }}
         initialNumToRender={4}
         maxToRenderPerBatch={3}
         updateCellsBatchingPeriod={50}
@@ -826,20 +826,6 @@ export default function HomeFeedScreen() {
         </View>
       </Modal>
       )}
-      {/* Material 3 Primary Compose FAB */}
-      <Pressable
-        onPress={() => setComposerOpen(true)}
-        android_ripple={{ color: 'rgba(255,255,255,0.25)' }}
-        accessibilityRole="button"
-        accessibilityLabel="Buat postingan baru"
-        style={({ pressed }) => [
-          styles.fab,
-          Elevation.fab,
-          { backgroundColor: palette.violet, opacity: pressed ? 0.88 : 1 },
-        ]}
-      >
-        <Plus size={25} color="#FFFFFF" strokeWidth={2.5} />
-      </Pressable>
     </View>
     </SwipeTabView>
   );
@@ -864,7 +850,6 @@ const styles = StyleSheet.create({
   quickCompose: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 18, borderWidth: 1, marginBottom: 14, overflow: 'hidden' },
   composeFakeInput: { flex: 1, minHeight: 40, borderRadius: Radius.pill, paddingHorizontal: 14, justifyContent: 'center' },
   composeMediaChip: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  fab: { position: 'absolute', right: 18, bottom: 20, width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   emptyBox: { padding: 32, borderRadius: Radius.lg, borderWidth: 1, borderStyle: 'dashed', marginTop: 12 },
   fbModal: { flex: 1, paddingTop: 44 },
   fbHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1 },
