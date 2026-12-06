@@ -58,6 +58,11 @@ function navigateFromLink(router: ReturnType<typeof useRouter>, linkUrl?: string
     router.push('/pages' as any);
     return;
   }
+  const callMatch = linkUrl.match(/^\/call\/([a-f0-9-]{36})/i);
+  if (callMatch) {
+    router.push(`/call/${callMatch[1]}` as any);
+    return;
+  }
   router.push('/notifications');
 }
 
@@ -134,14 +139,35 @@ export default function RootLayout() {
     return () => sub.remove();
   }, [router, setUnreadCounts]);
 
-  // Tap on OS Notification Bar -> Navigate directly to the Post / Chat / Profile / Reel
+  // Tap on OS Notification Bar (both warm-start AND cold-start from closed app) + live incoming badge bump
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((resp) => {
+    const subTap = Notifications.addNotificationResponseReceivedListener((resp) => {
       const linkUrl = resp.notification.request.content.data?.link_url as string | undefined;
       navigateFromLink(router, linkUrl);
     });
-    return () => sub.remove();
-  }, [router]);
+    const subRecv = Notifications.addNotificationReceivedListener(() => {
+      if (useAppStore.getState().user) {
+        syncNotificationsAndNotify()
+          .then((r) => {
+            if (r) setUnreadCounts(r.unread, r.unreadMessages);
+          })
+          .catch(() => {});
+      }
+    });
+    // Handle notification tapped while app was completely killed (cold launch)
+    Notifications.getLastNotificationResponseAsync()
+      .then((resp) => {
+        const linkUrl = resp?.notification?.request?.content?.data?.link_url as string | undefined;
+        if (linkUrl) {
+          setTimeout(() => navigateFromLink(router, linkUrl), 450);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      subTap.remove();
+      subRecv.remove();
+    };
+  }, [router, setUnreadCounts]);
 
   // Lightweight 20s foreground sync (skips when backgrounded or while actively scrolling)
   useEffect(() => {

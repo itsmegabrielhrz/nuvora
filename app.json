@@ -23,6 +23,10 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "CADisableMinimumFrameDurationOnPhone": true,
+        "UIBackgroundModes": [
+          "remote-notification",
+          "fetch"
+        ],
         "NSCameraUsageDescription": "NUVORA uses your camera for live streaming, stories, and photos.",
         "NSMicrophoneUsageDescription": "NUVORA uses your microphone for voice notes and live streaming.",
         "NSPhotoLibraryUsageDescription": "NUVORA accesses your photo library so you can share images in posts, stories, and messages."
@@ -98,7 +102,8 @@
       [
         "expo-notifications",
         {
-          "color": "#8067EB"
+          "color": "#8067EB",
+          "defaultChannel": "nuvora-realtime"
         }
       ]
     ],

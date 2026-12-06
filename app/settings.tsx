@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Crown, Download, Lock } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
 import { checkAppUpdate, getAppVersionLabel } from '@/services/appUpdater';
+import { getPushDiagnostics, registerForPushNotificationsAsync } from '@/services/pushNotifications';
 import { useAppStore } from '@/store/useAppStore';
 import { PAID_THEMES, Radius, THEME_OPTIONS, ThemePreference, useNuvoraTheme } from '@/theme/tokens';
 
@@ -35,6 +36,8 @@ export default function SettingsScreen() {
   const [sendingCode, setSendingCode] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
   const [confirmingCode, setConfirmingCode] = useState(false);
+  const [testingPush, setTestingPush] = useState(false);
+  const [pushDiag, setPushDiag] = useState(() => getPushDiagnostics());
 
   // Account Settings (Change Username/Display Name, Email, Password)
   const [accDisplay, setAccDisplay] = useState(user?.display_name || '');
@@ -331,6 +334,41 @@ export default function SettingsScreen() {
             trackColor={{ true: palette.violet }}
           />
         </View>
+      </View>
+
+      {/* Real-Time Background Push Notifications Diagnostic & Test */}
+      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: cardBorderW }]}>
+        <Text style={[styles.title, { color: palette.text, marginBottom: 4 }]}>Notifikasi Real-Time Background</Text>
+        <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 10 }}>
+          Status: {pushDiag.registered ? (pushDiag.fcmToken ? 'FCM Aktif (Masuk saat app ditutup)' : 'Expo Push Aktif') : (pushDiag.lastError || 'Belum terdaftar — tekan tombol di bawah')}
+        </Text>
+        <Pressable
+          disabled={testingPush}
+          onPress={async () => {
+            setTestingPush(true);
+            try {
+              await registerForPushNotificationsAsync();
+              const d = getPushDiagnostics();
+              setPushDiag(d);
+              const res = await apiRequest<{ push_result?: { ok?: boolean; sent?: number; errors?: string[] } }>('/devices/test-push', { method: 'POST' });
+              if (res?.push_result?.ok) {
+                Alert.alert('Push Terkirim', `Berhasil mengirim notifikasi tes ke ${res.push_result.sent || 1} perangkat.`);
+              } else {
+                const msg = res?.push_result?.errors?.join('\n') || d.lastError || 'Pastikan Firebase Service Account & google-services.json sudah dipasang.';
+                Alert.alert('Info Push', msg);
+              }
+            } catch (err: any) {
+              Alert.alert('Tes Push', err?.message || 'Gagal menjalankan tes push.');
+            } finally {
+              setTestingPush(false);
+            }
+          }}
+          style={[styles.btn, { backgroundColor: palette.violetSoft, borderWidth: 1, borderColor: palette.violet, opacity: testingPush ? 0.6 : 1 }]}
+        >
+          <Text style={{ color: palette.violet, fontWeight: '800', fontSize: 13 }}>
+            {testingPush ? 'Mendaftarkan & Mengirim Tes...' : 'Daftar Ulang & Kirim Tes Push'}
+          </Text>
+        </Pressable>
       </View>
 
       {/* Email Verification */}

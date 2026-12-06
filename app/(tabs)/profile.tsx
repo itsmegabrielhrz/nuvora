@@ -36,6 +36,7 @@ import {
 } from 'lucide-react-native';
 import { apiRequest, getCachedApiResponse, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
+import { MentionPicker } from '@/components/MentionPicker';
 import { PostCard } from '@/components/PostCard';
 import { StyledName } from '@/components/StyledName';
 import { useAppStore } from '@/store/useAppStore';
@@ -835,6 +836,12 @@ export default function ProfileScreen() {
               placeholder={`Apa yang sedang Anda pikirkan, ${user.display_name}?`}
               placeholderTextColor={palette.muted}
               style={[styles.composerInput, { backgroundColor: palette.elevated, color: palette.text }]}
+            />
+            <MentionPicker
+              text={postText}
+              palette={palette}
+              allowHighlight
+              onSelect={setPostText}
             />
             {postMedia && (
               <View style={[styles.mediaPreviewBox, { backgroundColor: palette.elevated, borderColor: palette.border }]}>

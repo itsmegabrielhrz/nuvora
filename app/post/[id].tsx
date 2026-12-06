@@ -19,6 +19,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { BadgeCheck, Image as ImageIcon, Reply, Send, ThumbsUp, X } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
+import { MentionPicker } from '@/components/MentionPicker';
 import { PostCard } from '@/components/PostCard';
 import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/ReactionBadge';
 import { StyledName } from '@/components/StyledName';
@@ -42,10 +43,24 @@ function buildCommentMedia(asset: ImagePicker.ImagePickerAsset): PickedCommentMe
   return { uri, name: 'comment.jpg', type: 'image/jpeg' };
 }
 
-const CM_URL_RE = /((?:https?:\/\/|www\.)[^\s]+)/gi;
+const CM_TOKEN_RE = /((?:https?:\/\/|www\.)[^\s]+|@[a-zA-Z0-9_]{3,30}|#[a-zA-Z0-9_]{2,50})/gi;
 
-function CommentRichText({ text, color, linkColor, fontSize = 14 }: { text: string; color: string; linkColor: string; fontSize?: number }) {
-  const parts = text.split(CM_URL_RE);
+function CommentRichText({
+  text,
+  color,
+  linkColor,
+  mentionColor,
+  onOpenProfile,
+  fontSize = 14,
+}: {
+  text: string;
+  color: string;
+  linkColor: string;
+  mentionColor: string;
+  onOpenProfile: (uname: string) => void;
+  fontSize?: number;
+}) {
+  const parts = text.split(CM_TOKEN_RE);
   return (
     <Text style={{ color, fontSize, marginTop: 3 }}>
       {parts.map((part, idx) => {
@@ -61,6 +76,27 @@ function CommentRichText({ text, color, linkColor, fontSize = 14 }: { text: stri
               </Text>
               {trail}
             </React.Fragment>
+          );
+        }
+        if (part.startsWith('@') && part.length > 3) {
+          const uname = part.slice(1);
+          return (
+            <Text
+              key={idx}
+              style={{ color: mentionColor, fontWeight: '700' }}
+              onPress={() => {
+                if (uname.toLowerCase() !== 'sorotan') onOpenProfile(uname);
+              }}
+            >
+              {part}
+            </Text>
+          );
+        }
+        if (part.startsWith('#') && part.length > 2) {
+          return (
+            <Text key={idx} style={{ color: mentionColor, fontWeight: '600' }}>
+              {part}
+            </Text>
           );
         }
         return <React.Fragment key={idx}>{part}</React.Fragment>;
@@ -316,7 +352,15 @@ export default function PostDetailScreen() {
                       />
                       {Boolean(cm.is_verified) && <BadgeCheck size={14} color={palette.mint} />}
                     </Pressable>
-                    {cm.content ? <CommentRichText text={cm.content} color={palette.text} linkColor={palette.mint} /> : null}
+                    {cm.content ? (
+                      <CommentRichText
+                        text={cm.content}
+                        color={palette.text}
+                        linkColor={palette.mint}
+                        mentionColor={palette.violet}
+                        onOpenProfile={(u) => router.push(`/user/${u}`)}
+                      />
+                    ) : null}
                     {cmMediaUrl ? (
                       <Pressable onPress={() => setViewerImg(cmMediaUrl)} style={{ marginTop: 6 }}>
                         <Image source={{ uri: cmMediaUrl }} style={styles.commentImg} resizeMode="cover" />
@@ -390,7 +434,16 @@ export default function PostDetailScreen() {
                               />
                               {Boolean(rep.is_verified) && <BadgeCheck size={13} color={palette.mint} />}
                             </Pressable>
-                            {rep.content ? <CommentRichText text={rep.content} color={palette.text} linkColor={palette.mint} fontSize={13} /> : null}
+                            {rep.content ? (
+                              <CommentRichText
+                                text={rep.content}
+                                color={palette.text}
+                                linkColor={palette.mint}
+                                mentionColor={palette.violet}
+                                onOpenProfile={(u) => router.push(`/user/${u}`)}
+                                fontSize={13}
+                              />
+                            ) : null}
                             {repMediaUrl ? (
                               <Pressable onPress={() => setViewerImg(repMediaUrl)} style={{ marginTop: 5 }}>
                                 <Image source={{ uri: repMediaUrl }} style={styles.replyImg} resizeMode="cover" />
@@ -475,6 +528,10 @@ export default function PostDetailScreen() {
           </Pressable>
         </View>
       )}
+
+      <View style={{ paddingHorizontal: 10 }}>
+        <MentionPicker text={text} palette={palette} onSelect={setText} />
+      </View>
 
       <View style={[styles.inputBar, { backgroundColor: palette.surface, borderTopColor: palette.border }]}>
         <Pressable

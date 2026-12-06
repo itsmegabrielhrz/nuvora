@@ -21,6 +21,7 @@ import { Image as ImageIcon, Plus, Send, Sparkles, Trash2, X } from 'lucide-reac
 import { apiRequest, getCachedApiResponse, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { FeedSkeleton } from '@/components/FeedSkeleton';
+import { MentionPicker } from '@/components/MentionPicker';
 import { PostCard } from '@/components/PostCard';
 import { REACTION_LIST, ReactionBadge, ReactionKey } from '@/components/ReactionBadge';
 import { SwipeTabView } from '@/components/SwipeTabView';
@@ -607,6 +608,12 @@ export default function HomeFeedScreen() {
               placeholder={t(locale, 'composePlaceholder')}
               placeholderTextColor={palette.muted}
               style={{ color: palette.text, fontSize: 17, minHeight: 96, textAlignVertical: 'top' }}
+            />
+            <MentionPicker
+              text={content}
+              palette={palette}
+              allowHighlight
+              onSelect={setContent}
             />
 
             {/* Facebook-style Media Preview with Overlay Actions */}

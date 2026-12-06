@@ -26,6 +26,7 @@ import {
   Image as ImageIcon,
   Info,
   Mic,
+  Music2,
   Paperclip,
   Pause,
   Pencil,
@@ -41,6 +42,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { apiRequest, resolveMediaUrl } from '@/api/client';
+import { GroupMusicBar, GroupMusicState } from '@/components/GroupMusicBar';
 import { StyledName } from '@/components/StyledName';
 import { notifyScrollActive, notifyScrollIdle } from '@/lib/perfBus';
 import { useAppStore } from '@/store/useAppStore';
@@ -68,6 +70,9 @@ export default function ChatDetailScreen() {
   const [infoOpen, setInfoOpen] = useState(false);
   const [details, setDetails] = useState<any | null>(null);
   const [nickDraft, setNickDraft] = useState('');
+  const [musicState, setMusicState] = useState<GroupMusicState | null>(null);
+  const [musicNotice, setMusicNotice] = useState<string | null>(null);
+  const [botActionBusy, setBotActionBusy] = useState(false);
 
   // Voice Note Recording & Playback
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
@@ -82,7 +87,12 @@ export default function ChatDetailScreen() {
   const loadMessages = useCallback(async () => {
     if (!id) return;
     try {
-      const res = await apiRequest<{ messages: ChatMessage[]; typing?: Array<{ display_name: string }>; chat_theme?: any }>(`/messages/${id}`);
+      const res = await apiRequest<{
+        messages: ChatMessage[];
+        typing?: Array<{ display_name: string }>;
+        chat_theme?: any;
+        music_state?: GroupMusicState | null;
+      }>(`/messages/${id}`);
       const serverMsgs = res.messages || [];
       setMessages((prev) => {
         const pending = prev.filter((m) => (m.id.startsWith('tmp_tx_') || m.id.startsWith('st_')) && !serverMsgs.some((sm) => sm.id === m.id));
@@ -90,6 +100,7 @@ export default function ChatDetailScreen() {
       });
       setTypingNames((res.typing || []).map((t) => t.display_name));
       if (res.chat_theme) setChatTheme(res.chat_theme);
+      if (res.music_state) setMusicState(res.music_state);
     } catch {
       // Quietly ignore transient poll errors
     }
@@ -158,11 +169,27 @@ export default function ChatDetailScreen() {
     } as any;
     setMessages((prev) => [...prev, optimistic]);
     try {
-      const res = await apiRequest<{ message: ChatMessage }>(`/messages/${id}`, {
+      const res = await apiRequest<{
+        message: ChatMessage;
+        bot_message?: ChatMessage | null;
+        local_notice?: string | null;
+        music_state?: GroupMusicState | null;
+      }>(`/messages/${id}`, {
         method: 'POST',
         body: { body: msgText, reply_to_id: repId, client_temp_id: tempId },
       });
-      setMessages((prev) => prev.map((m) => (m.id === tempId ? res.message : m)));
+      setMessages((prev) => {
+        const next = prev.map((m) => (m.id === tempId ? res.message : m));
+        if (res.bot_message && !next.some((m) => m.id === res.bot_message!.id)) {
+          next.push(res.bot_message);
+        }
+        return next;
+      });
+      if (res.music_state) setMusicState(res.music_state);
+      if (res.local_notice) {
+        setMusicNotice(res.local_notice);
+        setTimeout(() => setMusicNotice((cur) => (cur === res.local_notice ? null : cur)), 5500);
+      }
     } catch (err: any) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
       setBody(msgText);
@@ -436,6 +463,52 @@ export default function ChatDetailScreen() {
     } catch {}
   };
 
+  const sendQuickMusicCommand = async (cmdText: string) => {
+    if (!id) return;
+    try {
+      const res = await apiRequest<{
+        message: ChatMessage;
+        bot_message?: ChatMessage | null;
+        local_notice?: string | null;
+        music_state?: GroupMusicState | null;
+      }>(`/messages/${id}`, {
+        method: 'POST',
+        body: { body: cmdText },
+      });
+      setMessages((prev) => {
+        const next = [...prev];
+        if (res.message && !next.some((m) => m.id === res.message.id)) next.push(res.message);
+        if (res.bot_message && !next.some((m) => m.id === res.bot_message!.id)) next.push(res.bot_message);
+        return next;
+      });
+      if (res.music_state) setMusicState(res.music_state);
+      if (res.local_notice) {
+        setMusicNotice(res.local_notice);
+        setTimeout(() => setMusicNotice((cur) => (cur === res.local_notice ? null : cur)), 5500);
+      }
+    } catch (err: any) {
+      Alert.alert('Musik Grup', err?.message || 'Gagal menjalankan perintah musik.');
+    }
+  };
+
+  const toggleGroupMusicBot = async (action: 'add' | 'remove') => {
+    if (!id || botActionBusy) return;
+    setBotActionBusy(true);
+    try {
+      const res = await apiRequest<{ music_state?: GroupMusicState }>(`/messages/${id}/music/bot`, {
+        method: 'POST',
+        body: { action },
+      });
+      if (res.music_state) setMusicState(res.music_state);
+      openChatInfo();
+      loadMessages();
+    } catch (err: any) {
+      Alert.alert('NUVORA Music Bot', err?.message || 'Gagal memperbarui bot di grup.');
+    } finally {
+      setBotActionBusy(false);
+    }
+  };
+
   const startMessengerCall = async (callType: 'audio' | 'video') => {
     if (!id) return;
     try {
@@ -564,6 +637,25 @@ export default function ChatDetailScreen() {
         </View>
       </View>
 
+      {musicState?.bot_in_group && id ? (
+        <GroupMusicBar
+          conversationId={id}
+          state={musicState}
+          theme={theme}
+          onStateChange={setMusicState}
+          onSendCommand={sendQuickMusicCommand}
+        />
+      ) : null}
+
+      {musicNotice ? (
+        <Pressable
+          onPress={() => setMusicNotice(null)}
+          style={{ paddingHorizontal: 14, paddingVertical: 8, backgroundColor: palette.violetSoft, borderBottomWidth: 1, borderBottomColor: palette.border }}
+        >
+          <Text style={{ color: palette.violet, fontSize: 12, fontWeight: '700' }}>{musicNotice}</Text>
+        </Pressable>
+      ) : null}
+
       <FlatList<ChatMessage>
         ref={listRef}
         data={reversedMessages}
@@ -582,6 +674,7 @@ export default function ChatDetailScreen() {
         onMomentumScrollEnd={() => notifyScrollIdle(180)}
         renderItem={({ item }: { item: ChatMessage }) => {
           const mine = item.sender_id === user?.id;
+          const isBot = Boolean((item as any).is_bot) || String(item.username || '').toLowerCase() === 'nuvora_music';
           const isDel = Boolean(item.is_deleted);
           const isSt = !isDel && item.attachment_type === 'sticker';
           const attUrl = item.attachment_url && !item.attachment_url.startsWith('emoji:')
@@ -597,7 +690,9 @@ export default function ChatDetailScreen() {
                   ? { alignSelf: mine ? 'flex-end' : 'flex-start', backgroundColor: 'transparent', padding: 4 }
                   : mine
                     ? { alignSelf: 'flex-end', backgroundColor: myBg, borderBottomRightRadius: 6 }
-                    : { alignSelf: 'flex-start', backgroundColor: otherBg, borderColor: palette.border, borderWidth: 1, borderBottomLeftRadius: 6 },
+                    : isBot
+                      ? { alignSelf: 'flex-start', backgroundColor: palette.elevated, borderColor: palette.violet, borderWidth: 1, borderBottomLeftRadius: 6 }
+                      : { alignSelf: 'flex-start', backgroundColor: otherBg, borderColor: palette.border, borderWidth: 1, borderBottomLeftRadius: 6 },
                 isDel && { opacity: 0.65 },
               ]}
             >
@@ -673,6 +768,11 @@ export default function ChatDetailScreen() {
                     fontSize={11}
                     fontWeight="700"
                   />
+                  {isBot ? (
+                    <View style={{ backgroundColor: palette.violetSoft, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 99 }}>
+                      <Text style={{ color: palette.violet, fontSize: 9, fontWeight: '800' }}>BOT</Text>
+                    </View>
+                  ) : null}
                   {!isDel && item.is_pinned ? <Pin size={12} color={palette.mint} /> : null}
                   {!isDel && item.is_edited ? (
                     <Text style={{ color: mine && !isSt ? 'rgba(255,255,255,0.75)' : palette.muted, fontSize: 11 }}>· (edited)</Text>
@@ -942,7 +1042,7 @@ export default function ChatDetailScreen() {
             </View>
 
             <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>Tema Gelembung Chat</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 10 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 14 }}>
               {[
                 ['default', 'Default'],
                 ['midnight', 'Midnight'],
@@ -970,6 +1070,47 @@ export default function ChatDetailScreen() {
                 <Text style={{ color: palette.danger, fontWeight: '700', fontSize: 12 }}>Reset</Text>
               </Pressable>
             </View>
+
+            {details?.conversation?.type === 'group' && (
+              <View style={{ padding: 12, borderRadius: 14, backgroundColor: palette.elevated, borderWidth: 1, borderColor: palette.border }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: palette.violetSoft, alignItems: 'center', justifyContent: 'center' }}>
+                    <Music2 size={18} color={palette.violet} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: palette.text, fontWeight: '800', fontSize: 13 }}>NUVORA Music Bot</Text>
+                    <Text style={{ color: palette.muted, fontSize: 11 }}>
+                      {details?.music_bot_in_group || musicState?.bot_in_group
+                        ? 'Aktif di grup · Ketik !play <lagu> atau !help'
+                        : 'Belum ditambahkan ke grup ini'}
+                    </Text>
+                  </View>
+                </View>
+                {['owner', 'admin', 'moderator'].includes(String(details?.my_member?.role || '')) ? (
+                  <Pressable
+                    disabled={botActionBusy}
+                    onPress={() => toggleGroupMusicBot(details?.music_bot_in_group || musicState?.bot_in_group ? 'remove' : 'add')}
+                    style={{
+                      paddingVertical: 10,
+                      borderRadius: 10,
+                      alignItems: 'center',
+                      backgroundColor: details?.music_bot_in_group || musicState?.bot_in_group ? palette.dangerSoft : palette.violet,
+                      opacity: botActionBusy ? 0.6 : 1,
+                    }}
+                  >
+                    <Text style={{ color: details?.music_bot_in_group || musicState?.bot_in_group ? palette.danger : '#FFF', fontWeight: '800', fontSize: 12 }}>
+                      {details?.music_bot_in_group || musicState?.bot_in_group ? 'Keluarkan NUVORA Music Bot' : '+ Tambah NUVORA Music Bot'}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Text style={{ color: palette.muted, fontSize: 11 }}>
+                    {details?.music_bot_in_group || musicState?.bot_in_group
+                      ? 'Ketik !play, !mute me, !unmute me, atau !help di chat grup.'
+                      : 'Hanya Admin/Moderator grup yang dapat menambahkan bot ini.'}
+                  </Text>
+                )}
+              </View>
+            )}
           </Pressable>
         </Pressable>
       </Modal>
