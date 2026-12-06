@@ -35,6 +35,7 @@
     "android": {
       "package": "dev.mierunai.nuvora",
       "versionCode": 20200,
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#11131B"

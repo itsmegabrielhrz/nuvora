@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "229567947878",
+    "project_id": "nuvora-307f1",
+    "storage_bucket": "nuvora-307f1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:229567947878:android:bfd3657dbb9f41dcd1f9a7",
+        "android_client_info": {
+          "package_name": "dev.mierunai.nuvora"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBcxyzTWwygkDVkHTgwNspg7U5OlQpRjbo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
