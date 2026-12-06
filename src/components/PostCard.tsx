@@ -122,7 +122,7 @@ const PostCardInner = function PostCard({
   const [localVis, setLocalVis] = useState<'public' | 'friends' | 'private'>(post.visibility);
   const [localPinned, setLocalPinned] = useState(Boolean(post.is_pinned));
   const [localMuted, setLocalMuted] = useState(Boolean(post.is_muted_notif));
-  const [wasEdited, setWasEdited] = useState(Boolean(post.updated_at && post.updated_at !== post.created_at));
+  const [wasEdited, setWasEdited] = useState(Boolean((post as any).edited_at));
   const [hidden, setHidden] = useState(false);
 
   // Lightbox image & lazy click-to-play video (never mounts ExoPlayer until user taps Play!)

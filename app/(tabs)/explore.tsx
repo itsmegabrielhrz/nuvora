@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -9,8 +9,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
-import { Hash, Search } from 'lucide-react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Check, Hash, Search, UserCheck, UserPlus } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/PostCard';
@@ -24,34 +24,69 @@ export default function ExploreScreen() {
   const router = useRouter();
 
   const [q, setQ] = useState('');
+  const qRef = useRef('');
+  qRef.current = q;
+  const hasLoadedRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [hashtags, setHashtags] = useState<Array<{ tag: string; usage_count: number }>>([]);
   const [people, setPeople] = useState<any[]>([]);
   const [posts, setPosts] = useState<PostItem[]>([]);
 
-  const loadExplore = useCallback(async (query = '') => {
-    setLoading(true);
+  const loadExplore = useCallback(async (query = '', silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const res = await apiRequest(`/explore?q=${encodeURIComponent(query)}`);
+      const res = await apiRequest(`/explore?q=${encodeURIComponent(query)}`, { fresh: true });
       setHashtags(res.hashtags || []);
       setPeople(res.people || []);
       setPosts(res.posts || []);
     } catch (err: any) {
-      Alert.alert('Explore Error', err?.message);
+      if (!silent) Alert.alert('Explore Error', err?.message);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    loadExplore('');
-  }, [loadExplore]);
+  useFocusEffect(
+    useCallback(() => {
+      const silent = hasLoadedRef.current;
+      hasLoadedRef.current = true;
+      loadExplore(qRef.current, silent);
+    }, [loadExplore])
+  );
 
   const sendFriendReq = async (userId: string) => {
     try {
-      await apiRequest('/friends/request', { method: 'POST', body: { user_id: userId } });
+      const res = await apiRequest<{ status?: string }>('/friends/request', { method: 'POST', body: { user_id: userId } });
+      const st = res.status;
+      setPeople((prev) =>
+        prev.map((item) => {
+          if (item.user_id !== userId) return item;
+          if (st === 'already_friends') {
+            return { ...item, friendship_status: 'accepted', is_friend: 1, friendship_direction: null };
+          }
+          if (st === 'sent' || st === 'pending') {
+            return { ...item, friendship_status: 'pending', friendship_direction: 'outgoing' };
+          }
+          return item;
+        })
+      );
     } catch (err: any) {
       Alert.alert('Notice', err?.message || 'Tidak bisa mengirim permintaan pertemanan.');
+    }
+  };
+
+  const acceptFriendReq = async (userId: string, friendshipId: string) => {
+    try {
+      await apiRequest('/friends/respond', { method: 'POST', body: { friendship_id: friendshipId, action: 'accept' } });
+      setPeople((prev) =>
+        prev.map((item) =>
+          item.user_id === userId
+            ? { ...item, friendship_status: 'accepted', is_friend: 1, friendship_direction: null }
+            : item
+        )
+      );
+    } catch (err: any) {
+      Alert.alert('Notice', err?.message || 'Tidak bisa menerima permintaan pertemanan.');
     }
   };
 
@@ -107,12 +142,39 @@ export default function ExploreScreen() {
                       <Text style={{ color: palette.muted, fontSize: 12 }}>@{p.username}</Text>
                     </View>
                   </Pressable>
-                  <Pressable
-                    onPress={() => sendFriendReq(p.user_id)}
-                    style={[styles.followBtn, { backgroundColor: palette.violet }]}
-                  >
-                    <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }}>Add Friend</Text>
-                  </Pressable>
+                  {p.friendship_status === 'accepted' || Boolean(p.is_friend) ? (
+                    <Pressable
+                      onPress={() => router.push(`/user/${p.username}`)}
+                      style={[styles.followBtn, { backgroundColor: palette.elevated, borderWidth: 1, borderColor: palette.border }]}
+                    >
+                      <UserCheck size={13} color={palette.mint} />
+                      <Text style={{ color: palette.mint, fontWeight: '700', fontSize: 12 }}>Berteman</Text>
+                    </Pressable>
+                  ) : p.friendship_status === 'pending' && p.friendship_direction === 'incoming' && p.friendship_id ? (
+                    <Pressable
+                      onPress={() => acceptFriendReq(p.user_id, p.friendship_id)}
+                      style={[styles.followBtn, { backgroundColor: palette.mintSoft }]}
+                    >
+                      <Check size={13} color={palette.mint} />
+                      <Text style={{ color: palette.mint, fontWeight: '700', fontSize: 12 }}>Konfirmasi</Text>
+                    </Pressable>
+                  ) : p.friendship_status === 'pending' ? (
+                    <View style={[styles.followBtn, { backgroundColor: palette.elevated }]}>
+                      <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 12 }}>Diminta</Text>
+                    </View>
+                  ) : Boolean(p.friend_requests_closed) ? (
+                    <View style={[styles.followBtn, { backgroundColor: palette.elevated }]}>
+                      <Text style={{ color: palette.muted, fontWeight: '700', fontSize: 12 }}>Tertutup</Text>
+                    </View>
+                  ) : (
+                    <Pressable
+                      onPress={() => sendFriendReq(p.user_id)}
+                      style={[styles.followBtn, { backgroundColor: palette.violet }]}
+                    >
+                      <UserPlus size={13} color="#FFF" />
+                      <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }}>Add Friend</Text>
+                    </Pressable>
+                  )}
                 </View>
               ))}
             </View>
@@ -147,5 +209,5 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '800', marginBottom: 10 },
   tagChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.pill, marginRight: 8 },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: Radius.md, borderWidth: 1, marginBottom: 8 },
-  followBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: Radius.pill },
+  followBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 13, paddingVertical: 7, borderRadius: Radius.pill },
 });

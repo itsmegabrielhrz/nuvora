@@ -76,6 +76,7 @@ interface AppState {
     dob_day?: number;
     dob_month?: number;
     dob_year?: number;
+    referral_code?: string;
   }) => Promise<void>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;

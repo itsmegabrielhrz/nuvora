@@ -108,7 +108,7 @@ export default function ChatDetailScreen() {
         typing?: Array<{ display_name: string }>;
         chat_theme?: any;
         music_state?: GroupMusicState | null;
-      }>(`/messages/${id}`);
+      }>(`/messages/${id}`, { fresh: true });
       const serverMsgs = res.messages || [];
       setMessages((prev) => {
         const pending = prev.filter((m) => (m.id.startsWith('tmp_tx_') || m.id.startsWith('st_')) && !serverMsgs.some((sm) => sm.id === m.id));
@@ -128,7 +128,7 @@ export default function ChatDetailScreen() {
     apiRequest<{ packs: any[] }>('/messages/stickers')
       .then((res) => { if (res.packs) setStickerPacks(res.packs); })
       .catch(() => {});
-    const timer = setInterval(loadMessages, 4500);
+    const timer = setInterval(loadMessages, 3000);
     return () => {
       clearInterval(timer);
       if (recTimerRef.current) clearInterval(recTimerRef.current);

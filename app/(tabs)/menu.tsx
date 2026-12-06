@@ -5,11 +5,11 @@ import {
   Archive,
   BadgeCheck,
   BarChart3,
-  Bell,
   Briefcase,
   ChevronRight,
   Compass,
   Crown,
+  Gift,
   Layers,
   Lock,
   LogOut,
@@ -32,7 +32,6 @@ export default function MenuHubScreen() {
   const user = useAppStore((s) => s.user);
   const theme = useAppStore((s) => s.theme);
   const setTheme = useAppStore((s) => s.setTheme);
-  const unreadNotifs = useAppStore((s) => s.unreadNotifs);
   const unreadMessages = useAppStore((s) => s.unreadMessages);
   const logout = useAppStore((s) => s.logout);
   const palette = useNuvoraTheme(theme);
@@ -59,7 +58,6 @@ export default function MenuHubScreen() {
         { label: 'Halaman (Pages)', desc: 'Kreator, brand & bisnis', Icon: Briefcase, route: '/pages', badge: 0 },
         { label: 'Groups', desc: 'Grup publik & privat', Icon: Layers, route: '/(tabs)/communities', badge: 0 },
         { label: 'Explore', desc: 'Cari orang & tren', Icon: Compass, route: '/(tabs)/explore', badge: 0 },
-        { label: 'Alerts', desc: 'Notifikasi aktivitas', Icon: Bell, route: '/(tabs)/alerts', badge: unreadNotifs },
         { label: 'Messages', desc: 'Pesan langsung & grup', Icon: MessageCircle, route: '/(tabs)/messages', badge: unreadMessages },
       ],
     },
@@ -77,8 +75,8 @@ export default function MenuHubScreen() {
       title: 'Akun & Pengaturan',
       items: [
         { label: 'NUVORA Plus & QRIS', desc: 'Paket, Dompet & Monetisasi', Icon: Wallet, route: '/subscription', badge: 0 },
-        { label: 'Privacy Center', desc: 'Pengikut & privasi DM', Icon: Shield, route: '/privacy', badge: 0 },
-        { label: 'Settings', desc: 'Tema, bahasa & update', Icon: Settings, route: '/settings', badge: 0 },
+        { label: 'Misi Free Trial', desc: 'Undang teman dapat Plus/Pro', Icon: Gift, route: '/missions', badge: 0 },
+        { label: 'Pengaturan', desc: 'Akun, privasi, tema & update', Icon: Settings, route: '/settings', badge: 0 },
         ...(user.admin_role ? [{ label: 'Admin Panel', desc: 'Kelola user & sistem', Icon: Shield, route: '/admin', badge: 0 }] : []),
       ],
     },

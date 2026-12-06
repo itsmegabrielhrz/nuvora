@@ -28,6 +28,7 @@ export default function RegisterScreen() {
   const [dobDay, setDobDay] = useState('15');
   const [dobMonth, setDobMonth] = useState('01');
   const [dobYear, setDobYear] = useState('2004');
+  const [referralCode, setReferralCode] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async () => {
@@ -61,6 +62,7 @@ export default function RegisterScreen() {
         dob_day: d,
         dob_month: m,
         dob_year: y,
+        ...(referralCode.trim() ? { referral_code: referralCode.trim() } : {}),
       });
     } catch (err: any) {
       Alert.alert('Registrasi Gagal', err?.message || 'Tidak dapat membuat akun.');
@@ -136,6 +138,18 @@ export default function RegisterScreen() {
               onChangeText={setPassword}
               secureTextEntry
               placeholder="Minimum 8 characters"
+              placeholderTextColor={palette.muted}
+              style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
+            />
+
+            <Text style={[styles.label, { color: palette.text, marginTop: 12 }]}>Kode Undangan Teman (Opsional)</Text>
+            <TextInput
+              value={referralCode}
+              onChangeText={setReferralCode}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={24}
+              placeholder="Contoh: NV8K3P2A"
               placeholderTextColor={palette.muted}
               style={[styles.input, { backgroundColor: palette.elevated, color: palette.text, borderColor: palette.border }]}
             />

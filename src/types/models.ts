@@ -258,6 +258,14 @@ export interface BrandPageItem {
   avatar_url: string | null;
   cover_url: string | null;
   website: string | null;
+  contact_email?: string | null;
+  contact_phone?: string | null;
+  business_address?: string | null;
+  operating_hours?: string | null;
+  social_links_json?: string | null;
+  page_template?: string | null;
+  visibility?: 'public' | 'unpublished' | 'unlisted';
+  allow_messages?: number | boolean;
   cta_label: string | null;
   cta_url: string | null;
   is_verified: number | boolean;
@@ -283,8 +291,38 @@ export interface BrandPageReview {
   display_name: string;
   avatar_url: string | null;
   rating: number;
+  recommend?: number | boolean;
   review_text: string | null;
+  owner_reply?: string | null;
+  owner_replied_at?: string | null;
   created_at: string;
+}
+
+export interface BrandPageEvent {
+  id: string;
+  page_id: string;
+  title: string;
+  description?: string | null;
+  location?: string | null;
+  event_url?: string | null;
+  cover_url?: string | null;
+  starts_at: string;
+  ends_at?: string | null;
+  going_count: number;
+  interested_count: number;
+  my_rsvp?: 'going' | 'interested' | null;
+}
+
+export interface BrandPageCatalogItem {
+  id: string;
+  page_id: string;
+  item_type: 'product' | 'service';
+  title: string;
+  description?: string | null;
+  price_idr: number;
+  price_label?: string | null;
+  image_url?: string | null;
+  external_url?: string | null;
 }
 
 export interface PaymentCheckout {

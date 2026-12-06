@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   FlatList,
   Modal,
   Platform,
@@ -13,12 +14,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { BellOff, Pin, Plus, Search, Trash2, Users, X } from 'lucide-react-native';
 import { apiRequest, getCachedApiResponse } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { StyledName } from '@/components/StyledName';
-import { notifyScrollActive, notifyScrollIdle } from '@/lib/perfBus';
+import { isListScrolling, notifyScrollActive, notifyScrollIdle } from '@/lib/perfBus';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { ConversationItem } from '@/types/models';
@@ -44,28 +45,45 @@ export default function MessagesScreen() {
   const [groupDesc, setGroupDesc] = useState('');
   const [creatingGroup, setCreatingGroup] = useState(false);
 
-  const load = useCallback(async (f: InboxFilter = filter, q: string = searchQ) => {
+  const load = useCallback(async (f: InboxFilter = filter, q: string = searchQ, silent = false) => {
     const path = `/messages?filter=${encodeURIComponent(f)}&q=${encodeURIComponent(q.trim())}`;
-    const cached = getCachedApiResponse<{ conversations?: ConversationItem[]; requests_count?: number }>(path);
-    if (cached) {
-      setItems(cached.conversations || []);
-      setReqCount(cached.requests_count || 0);
-      setLoading(false);
-    } else {
-      setLoading(true);
+    if (!silent) {
+      const cached = getCachedApiResponse<{ conversations?: ConversationItem[]; requests_count?: number }>(path);
+      if (cached) {
+        setItems(cached.conversations || []);
+        setReqCount(cached.requests_count || 0);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
     }
     try {
       const res = await apiRequest<{ conversations: ConversationItem[]; requests_count?: number }>(path, { fresh: true });
       setItems(res.conversations || []);
       setReqCount(res.requests_count || 0);
+    } catch {
+      // Quietly ignore transient poll error
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [filter, searchQ]);
 
   useEffect(() => {
-    load(filter, searchQ);
+    load(filter, searchQ, false);
   }, [filter]);
+
+  // Live auto-refresh while sitting on Messages screen so new incoming chats/messages appear automatically
+  useFocusEffect(
+    useCallback(() => {
+      load(filter, searchQ, true);
+      const timer = setInterval(() => {
+        if (AppState.currentState === 'active' && !isListScrolling()) {
+          load(filter, searchQ, true);
+        }
+      }, 4500);
+      return () => clearInterval(timer);
+    }, [filter, load, searchQ])
+  );
 
   const handleCreateGroup = async () => {
     if (!groupTitle.trim() || creatingGroup) return;

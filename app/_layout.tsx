@@ -77,8 +77,6 @@ export default function RootLayout() {
 
   const palette = useNuvoraTheme(theme);
   const segments = useSegments();
-  const segmentsRef = useRef<string[]>([]);
-  segmentsRef.current = segments as string[];
   const router = useRouter();
   const appStateRef = useRef(AppState.currentState);
 
@@ -133,10 +131,7 @@ export default function RootLayout() {
             })
             .catch(() => {});
           registerForPushNotificationsAsync().catch(() => {});
-          const topSeg = segmentsRef.current[0];
-          if (!st.pickerActive && !st.musicConvId && topSeg !== 'chat' && topSeg !== 'call') {
-            router.replace('/(tabs)');
-          }
+          // Preserve current screen on foreground resume (never forcibly redirect back to Beranda!)
         }
       }
     });
@@ -243,7 +238,9 @@ export default function RootLayout() {
           <Stack.Screen name="live" options={{ title: 'NUVORA Live Studio' }} />
           <Stack.Screen name="live/[id]" options={{ title: 'Live Stream', headerShown: false }} />
           <Stack.Screen name="admin" options={{ title: 'Admin Panel' }} />
-          <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="settings" options={{ title: 'Pengaturan' }} />
+          <Stack.Screen name="account-settings" options={{ title: 'Pengaturan Akun' }} />
+          <Stack.Screen name="missions" options={{ title: 'Misi Free Trial' }} />
         </Stack>
         <GlobalGroupMusicHost />
         <ShimejiOverlay />

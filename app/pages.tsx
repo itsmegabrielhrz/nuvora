@@ -24,7 +24,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { Elevation, Radius, useNuvoraTheme } from '@/theme/tokens';
 import { BrandPageItem } from '@/types/models';
 
-const PAGE_CATEGORIES = [
+const DEFAULT_PAGE_CATEGORIES = [
   'Semua',
   'Creator',
   'Brand & Bisnis',
@@ -34,16 +34,23 @@ const PAGE_CATEGORIES = [
   'Edukasi',
   'Hiburan',
   'Kuliner',
+  'Komunitas',
+  'Media & Berita',
+  'Kesehatan & Gaya Hidup',
 ];
+
+type PageTabKey = 'discover' | 'trending' | 'popular' | 'new' | 'following' | 'managed';
 
 export default function BrandPagesScreen() {
   const theme = useAppStore((s) => s.theme);
   const palette = useNuvoraTheme(theme);
   const router = useRouter();
 
-  const [tab, setTab] = useState<'discover' | 'following' | 'managed'>('discover');
+  const [tab, setTab] = useState<PageTabKey>('discover');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Semua');
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [categories, setCategories] = useState<string[]>(DEFAULT_PAGE_CATEGORIES);
   const [pages, setPages] = useState<BrandPageItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -51,8 +58,10 @@ export default function BrandPagesScreen() {
   // Create Page modal
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newSlug, setNewSlug] = useState('');
   const [newCategory, setNewCategory] = useState('Creator');
   const [newBio, setNewBio] = useState('');
+  const [newContactEmail, setNewContactEmail] = useState('');
   const [newCtaLabel, setNewCtaLabel] = useState('');
   const [newCtaUrl, setNewCtaUrl] = useState('');
   const [newAvatar, setNewAvatar] = useState<{ uri: string; name: string; type: string } | null>(null);
@@ -66,8 +75,12 @@ export default function BrandPagesScreen() {
         params.set('tab', tab);
         if (query.trim()) params.set('q', query.trim());
         if (category && category !== 'Semua') params.set('category', category);
-        const res = await apiRequest<{ pages?: BrandPageItem[] }>(`/pages?${params.toString()}`, { fresh: isRefresh });
+        if (verifiedOnly) params.set('verified', '1');
+        const res = await apiRequest<{ pages?: BrandPageItem[]; categories?: string[] }>(`/pages?${params.toString()}`, { fresh: isRefresh });
         setPages(res.pages || []);
+        if (Array.isArray(res.categories) && res.categories.length > 0) {
+          setCategories(['Semua', ...res.categories]);
+        }
       } catch (err: any) {
         if (isRefresh) Alert.alert('Gagal', err?.message || 'Tidak dapat memuat daftar halaman.');
       } finally {
@@ -75,7 +88,7 @@ export default function BrandPagesScreen() {
         setRefreshing(false);
       }
     },
-    [tab, query, category]
+    [tab, query, category, verifiedOnly]
   );
 
   useEffect(() => {
@@ -114,8 +127,10 @@ export default function BrandPagesScreen() {
     try {
       const fd = new FormData();
       fd.append('name', newName.trim());
+      if (newSlug.trim()) fd.append('slug', newSlug.trim().toLowerCase().replace(/[^a-z0-9\-_]/g, ''));
       fd.append('category', newCategory);
       fd.append('bio', newBio.trim());
+      if (newContactEmail.trim()) fd.append('contact_email', newContactEmail.trim());
       if (newCtaLabel.trim()) fd.append('cta_label', newCtaLabel.trim());
       if (newCtaUrl.trim()) fd.append('cta_url', newCtaUrl.trim());
       if (newAvatar) fd.append('avatar', newAvatar as any);
@@ -123,7 +138,9 @@ export default function BrandPagesScreen() {
       const res = await uploadWithProgress<{ page?: BrandPageItem }>('/pages', fd);
       setCreateOpen(false);
       setNewName('');
+      setNewSlug('');
       setNewBio('');
+      setNewContactEmail('');
       setNewCtaLabel('');
       setNewCtaUrl('');
       setNewAvatar(null);
@@ -234,14 +251,17 @@ export default function BrandPagesScreen() {
           </Pressable>
         </View>
 
-        {/* Segmented tabs */}
-        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+        {/* Discovery & management tabs */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, marginBottom: 10 }}>
           {(
             [
               ['discover', 'Jelajah'],
+              ['trending', 'Trending'],
+              ['popular', 'Populer'],
+              ['new', 'Terbaru'],
               ['following', 'Diikuti'],
               ['managed', 'Halaman Saya'],
-            ] as Array<['discover' | 'following' | 'managed', string]>
+            ] as Array<[PageTabKey, string]>
           ).map(([key, label]) => {
             const active = tab === key;
             return (
@@ -262,10 +282,27 @@ export default function BrandPagesScreen() {
               </Pressable>
             );
           })}
-        </View>
+          <Pressable
+            onPress={() => setVerifiedOnly((v) => !v)}
+            style={[
+              styles.segBtn,
+              {
+                backgroundColor: verifiedOnly ? palette.mintSoft : palette.elevated,
+                borderColor: verifiedOnly ? palette.mint : palette.border,
+                flexDirection: 'row',
+                gap: 4,
+              },
+            ]}
+          >
+            <BadgeCheck size={13} color={verifiedOnly ? palette.mint : palette.muted} />
+            <Text style={{ color: verifiedOnly ? palette.mint : palette.text, fontWeight: '700', fontSize: 12 }}>
+              Terverifikasi
+            </Text>
+          </Pressable>
+        </ScrollView>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {PAGE_CATEGORIES.map((cat: string) => {
+          {categories.map((cat: string) => {
             const active = category === cat;
             return (
               <Pressable
@@ -341,9 +378,19 @@ export default function BrandPagesScreen() {
                 style={[styles.input, { color: palette.text, backgroundColor: palette.elevated, borderColor: palette.border }]}
               />
 
+              <Text style={[styles.label, { color: palette.text }]}>Username / URL Halaman (Opsional)</Text>
+              <TextInput
+                value={newSlug}
+                onChangeText={setNewSlug}
+                placeholder="mis. kurofrost-studio (jadi /p/kurofrost-studio)"
+                placeholderTextColor={palette.muted}
+                autoCapitalize="none"
+                style={[styles.input, { color: palette.text, backgroundColor: palette.elevated, borderColor: palette.border }]}
+              />
+
               <Text style={[styles.label, { color: palette.text }]}>Kategori</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 12 }}>
-                {PAGE_CATEGORIES.filter((c: string) => c !== 'Semua').map((cat: string) => (
+                {categories.filter((c: string) => c !== 'Semua').map((cat: string) => (
                   <Pressable
                     key={cat}
                     onPress={() => setNewCategory(cat)}
@@ -371,6 +418,17 @@ export default function BrandPagesScreen() {
                 multiline
                 numberOfLines={3}
                 style={[styles.input, { color: palette.text, backgroundColor: palette.elevated, borderColor: palette.border, minHeight: 76, textAlignVertical: 'top' }]}
+              />
+
+              <Text style={[styles.label, { color: palette.text }]}>Email Kontak (Opsional)</Text>
+              <TextInput
+                value={newContactEmail}
+                onChangeText={setNewContactEmail}
+                placeholder="halo@brandanda.com"
+                placeholderTextColor={palette.muted}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                style={[styles.input, { color: palette.text, backgroundColor: palette.elevated, borderColor: palette.border }]}
               />
 
               <Text style={[styles.label, { color: palette.text }]}>Tombol CTA (Opsional)</Text>
@@ -427,7 +485,7 @@ const styles = StyleSheet.create({
   topControls: { padding: 12, borderBottomWidth: 1 },
   searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: Radius.pill, borderWidth: 1 },
   createBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14, minHeight: 42, borderRadius: Radius.pill },
-  segBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: Radius.pill, borderWidth: 1 },
+  segBtn: { paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: Radius.pill, borderWidth: 1 },
   catChip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: Radius.pill, borderWidth: 1 },
   card: { borderRadius: 18, borderWidth: 1, overflow: 'hidden', marginBottom: 14 },
   coverBox: { height: 94, position: 'relative' },
