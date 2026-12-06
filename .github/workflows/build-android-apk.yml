@@ -116,6 +116,7 @@ jobs:
       - name: Sync app.json with Version, URLs & Firebase Push Config
         env:
           BUILD_VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_TAG_NAME: ${{ steps.meta.outputs.tag_name }}
           BUILD_EXPO_SEMVER: ${{ steps.meta.outputs.expo_semver }}
           BUILD_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
           BUILD_API_URL: ${{ steps.meta.outputs.api_url }}
@@ -134,15 +135,18 @@ jobs:
           node -e "
             const fs = require('fs');
             const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            const parsedCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 20200;
             cfg.expo.version = process.env.BUILD_EXPO_SEMVER || '2.2.0';
             cfg.expo.jsEngine = 'hermes';
             cfg.expo.android = cfg.expo.android || {};
-            cfg.expo.android.versionCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 20100;
+            cfg.expo.android.versionCode = parsedCode;
             if (fs.existsSync('google-services.json')) {
               cfg.expo.android.googleServicesFile = './google-services.json';
             }
             cfg.expo.extra = cfg.expo.extra || {};
             cfg.expo.extra.versionName = process.env.BUILD_VERSION || 'KuroFrost 2.0';
+            cfg.expo.extra.releaseTag = process.env.BUILD_TAG_NAME || '';
+            cfg.expo.extra.versionCode = parsedCode;
             cfg.expo.extra.apiUrl = process.env.BUILD_API_URL;
             cfg.expo.extra.updateUrl = process.env.BUILD_UPDATE_URL;
             if (process.env.EAS_PROJECT_ID) {
@@ -263,6 +267,7 @@ jobs:
               '-keep class com.facebook.animated.** { *; }',
               '-keep class com.horcrux.svg.** { *; }',
               '-keep class com.swmansion.** { *; }',
+              '-keep class com.reactnativecommunity.webview.** { *; }',
               '-keep class androidx.camera.** { *; }',
               '-keep class com.google.android.exoplayer2.** { *; }',
               '-keep class androidx.media3.** { *; }',
