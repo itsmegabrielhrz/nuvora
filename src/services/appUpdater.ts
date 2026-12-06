@@ -1,7 +1,10 @@
 import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
+import * as SecureStore from 'expo-secure-store';
 import { Alert, Linking, Platform } from 'react-native';
+
+const DISMISSED_UPDATE_KEY = 'nuvora_dismissed_update_v1';
 
 export interface NuvoraAppRelease {
   available: boolean;
@@ -19,6 +22,31 @@ function semverToCode(ver: string): number {
   const m = ver.replace(/^v/i, '').match(/^(\d+)\.(\d+)(?:\.(\d+))?/);
   if (!m) return 0;
   return Number(m[1]) * 10000 + Number(m[2]) * 100 + Number(m[3] || 0);
+}
+
+/**
+ * Normalizes version labels so GitHub tags ("KuroFrost-2.2") match app display names ("KuroFrost 2.2").
+ */
+function normalizeVersionLabel(ver: string): string {
+  return ver
+    .trim()
+    .replace(/^v(?=\d)/i, '')
+    .toLowerCase()
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+function getCurrentVersionCode(): { code: number; exact: boolean } {
+  const extraCode = Number((Constants.expoConfig?.extra as any)?.versionCode || 0);
+  if (extraCode > 0) return { code: extraCode, exact: true };
+
+  const cfgCode = Number(Constants.expoConfig?.android?.versionCode || 0);
+  if (cfgCode > 0) return { code: cfgCode, exact: true };
+
+  const nativeCode = Number((Constants as any).nativeBuildVersion || 0);
+  if (nativeCode > 0) return { code: nativeCode, exact: true };
+
+  return { code: semverToCode(Constants.expoConfig?.version || '2.2.0') || 20200, exact: false };
 }
 
 export function getAppVersionLabel(): string {
@@ -95,10 +123,8 @@ export async function checkAppUpdate(
   );
 
   const currentLabel = getAppVersionLabel();
-  const currentCode =
-    Number(Constants.expoConfig?.android?.versionCode || 0) ||
-    semverToCode(Constants.expoConfig?.version || '2.2.0') ||
-    20200;
+  const currentTag = String((Constants.expoConfig?.extra as any)?.releaseTag || '');
+  const { code: currentCode, exact: hasExactCode } = getCurrentVersionCode();
 
   let data: NuvoraAppRelease | null = null;
   for (const url of candidates) {
@@ -127,10 +153,39 @@ export async function checkAppUpdate(
 
   const remoteName = String(data.version_name || '').trim();
   const remoteCode = Number(data.version_code || 0);
-  const isNewer =
-    Boolean(data.available) &&
-    Boolean(targetUrl) &&
-    (remoteCode > currentCode || (remoteCode >= currentCode && remoteName !== '' && remoteName.toLowerCase() !== currentLabel.toLowerCase()));
+  const normRemote = normalizeVersionLabel(remoteName);
+  const normCurrent = normalizeVersionLabel(currentLabel);
+  const normTag = normalizeVersionLabel(currentTag);
+  const sameNormalizedName =
+    normRemote !== '' && (normRemote === normCurrent || (normTag !== '' && normRemote === normTag));
+
+  let isNewer = false;
+  if (Boolean(data.available) && Boolean(targetUrl)) {
+    if (remoteCode > 0 && hasExactCode) {
+      // Numeric build versionCode is the single source of truth: equal or lower code is NEVER an update
+      isNewer = remoteCode > currentCode;
+    } else if (remoteCode > 0) {
+      isNewer = remoteCode > currentCode && !sameNormalizedName;
+    } else {
+      isNewer = normRemote !== '' && !sameNormalizedName;
+    }
+  }
+
+  // Skip nagging on automatic startup if the user tapped "Nanti" for this exact release within 24h
+  const releaseKey = `${remoteCode}:${normRemote}`;
+  if (isNewer && !manual && !data.force_update) {
+    try {
+      const saved = await SecureStore.getItemAsync(DISMISSED_UPDATE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { key?: string; at?: number };
+        if (parsed.key === releaseKey && parsed.at && Date.now() - parsed.at < 24 * 60 * 60 * 1000) {
+          return data;
+        }
+      }
+    } catch {
+      // ignore storage read error
+    }
+  }
 
   if (isNewer) {
     const notes =
@@ -142,7 +197,20 @@ export async function checkAppUpdate(
       `Update Tersedia: ${remoteName}`,
       `Versi terbaru NUVORA${sizeTxt} siap diunduh & langsung di-install.${notes}`,
       [
-        ...(data.force_update ? [] : [{ text: 'Nanti', style: 'cancel' as const }]),
+        ...(data.force_update
+          ? []
+          : [
+              {
+                text: 'Nanti',
+                style: 'cancel' as const,
+                onPress: () => {
+                  SecureStore.setItemAsync(
+                    DISMISSED_UPDATE_KEY,
+                    JSON.stringify({ key: releaseKey, at: Date.now() })
+                  ).catch(() => {});
+                },
+              },
+            ]),
         {
           text: Platform.OS === 'android' ? 'Unduh & Install' : 'Update Sekarang',
           onPress: () => {
