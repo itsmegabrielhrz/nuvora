@@ -18,7 +18,7 @@ import {
   VolumeX,
 } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
-import { useNuvoraTheme } from '@/theme/tokens';
+import { ThemePreference, useNuvoraTheme } from '@/theme/tokens';
 
 export interface GroupMusicTrack {
   queue_id: string;
@@ -56,7 +56,7 @@ export interface GroupMusicState {
 interface Props {
   conversationId: string;
   state: GroupMusicState;
-  theme: 'dark' | 'light' | 'system';
+  theme: ThemePreference;
   onStateChange: (next: GroupMusicState) => void;
   onSendCommand: (cmd: string) => void;
 }
