@@ -25,7 +25,8 @@
         "CADisableMinimumFrameDurationOnPhone": true,
         "UIBackgroundModes": [
           "remote-notification",
-          "fetch"
+          "fetch",
+          "audio"
         ],
         "NSCameraUsageDescription": "NUVORA uses your camera for live streaming, stories, and photos.",
         "NSMicrophoneUsageDescription": "NUVORA uses your microphone for voice notes and live streaming.",
@@ -47,6 +48,8 @@
         "POST_NOTIFICATIONS",
         "VIBRATE",
         "WAKE_LOCK",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "RECEIVE_BOOT_COMPLETED",
         "REQUEST_INSTALL_PACKAGES"
       ],

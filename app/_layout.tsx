@@ -6,6 +6,7 @@ import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { hydrateApiDiskCache } from '@/api/client';
+import { GlobalGroupMusicHost } from '@/components/GlobalGroupMusicHost';
 import { ShimejiOverlay } from '@/components/ShimejiOverlay';
 import { isListScrolling } from '@/lib/perfBus';
 import { checkAppUpdate } from '@/services/appUpdater';
@@ -76,6 +77,8 @@ export default function RootLayout() {
 
   const palette = useNuvoraTheme(theme);
   const segments = useSegments();
+  const segmentsRef = useRef<string[]>([]);
+  segmentsRef.current = segments as string[];
   const router = useRouter();
   const appStateRef = useRef(AppState.currentState);
 
@@ -130,7 +133,8 @@ export default function RootLayout() {
             })
             .catch(() => {});
           registerForPushNotificationsAsync().catch(() => {});
-          if (!st.pickerActive) {
+          const topSeg = segmentsRef.current[0];
+          if (!st.pickerActive && !st.musicConvId && topSeg !== 'chat' && topSeg !== 'call') {
             router.replace('/(tabs)');
           }
         }
@@ -241,6 +245,7 @@ export default function RootLayout() {
           <Stack.Screen name="admin" options={{ title: 'Admin Panel' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         </Stack>
+        <GlobalGroupMusicHost />
         <ShimejiOverlay />
       </View>
     </SafeAreaProvider>

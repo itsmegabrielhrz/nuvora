@@ -5,6 +5,39 @@ import { Locale } from '@/i18n';
 import { ThemePreference } from '@/theme/tokens';
 import { UserProfile } from '@/types/models';
 
+export interface GroupMusicTrack {
+  queue_id: string;
+  position?: number;
+  video_id: string;
+  title: string;
+  artist: string;
+  video_url: string;
+  thumbnail_url?: string;
+  audio_url?: string | null;
+  provider?: string;
+  duration_sec: number;
+  requested_by?: string;
+  requested_by_name?: string;
+  started_at?: string;
+  elapsed_sec?: number;
+}
+
+export interface GroupMusicState {
+  enabled: boolean;
+  bot_in_group: boolean;
+  can_manage?: boolean;
+  allow_member_stop?: boolean;
+  status: 'idle' | 'playing' | 'stopped';
+  state_version?: number;
+  global_muted: boolean;
+  user_muted: boolean;
+  effective_muted?: boolean;
+  server_time_ms?: number;
+  current: GroupMusicTrack | null;
+  queue: GroupMusicTrack[];
+  queue_count: number;
+}
+
 export interface EmojiBurstEvent {
   id: number;
   symbol: string;
@@ -25,6 +58,12 @@ interface AppState {
   homeRefreshTick: number;
   openStoryTick: number;
   pickerActive: boolean;
+  musicConvId: string | null;
+  musicState: GroupMusicState | null;
+  musicReceivedAt: number;
+  musicBuffering: boolean;
+  musicAutoplayBlocked: boolean;
+  musicUnlockTick: number;
   bootstrap: () => Promise<void>;
   login: (identity: string, password: string) => Promise<void>;
   loginWithGoogle: (idToken: string) => Promise<void>;
@@ -53,6 +92,10 @@ interface AppState {
   setShimejiCount: (n: number) => void;
   setShowEmojiEffects: (v: boolean) => void;
   setShowNameEffects: (v: boolean) => void;
+  setMusicSession: (convId: string, state: GroupMusicState | null) => void;
+  clearMusicSession: () => void;
+  setMusicPlaybackFlags: (flags: { buffering?: boolean; autoplayBlocked?: boolean }) => void;
+  triggerMusicUnlock: () => void;
 }
 
 function boolPref(val: number | boolean | undefined, fallback = true): boolean {
@@ -81,6 +124,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   homeRefreshTick: 0,
   openStoryTick: 0,
   pickerActive: false,
+  musicConvId: null,
+  musicState: null,
+  musicReceivedAt: 0,
+  musicBuffering: false,
+  musicAutoplayBlocked: false,
+  musicUnlockTick: 0,
 
   bootstrap: async () => {
     const token = await getStoredToken();
@@ -200,7 +249,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     await setStoredToken(null);
     await setCachedUser(null);
-    set({ user: null, unreadNotifs: 0, unreadMessages: 0 });
+    set({
+      user: null,
+      unreadNotifs: 0,
+      unreadMessages: 0,
+      musicConvId: null,
+      musicState: null,
+      musicBuffering: false,
+      musicAutoplayBlocked: false,
+    });
   },
 
   refreshMe: async () => {
@@ -246,4 +303,30 @@ export const useAppStore = create<AppState>((set, get) => ({
   setShimejiCount: (n) => set({ shimejiCount: clampShimejiCount(n, 1) }),
   setShowEmojiEffects: (showEmojiEffects) => set({ showEmojiEffects }),
   setShowNameEffects: (showNameEffects) => set({ showNameEffects }),
+  setMusicSession: (convId, state) => {
+    if (!state || !state.bot_in_group) {
+      if (get().musicConvId === convId) {
+        set({ musicConvId: null, musicState: null, musicBuffering: false, musicAutoplayBlocked: false });
+      }
+      return;
+    }
+    set({
+      musicConvId: convId,
+      musicState: state,
+      musicReceivedAt: Date.now(),
+    });
+  },
+  clearMusicSession: () =>
+    set({
+      musicConvId: null,
+      musicState: null,
+      musicBuffering: false,
+      musicAutoplayBlocked: false,
+    }),
+  setMusicPlaybackFlags: (flags) =>
+    set((s) => ({
+      musicBuffering: flags.buffering !== undefined ? flags.buffering : s.musicBuffering,
+      musicAutoplayBlocked: flags.autoplayBlocked !== undefined ? flags.autoplayBlocked : s.musicAutoplayBlocked,
+    })),
+  triggerMusicUnlock: () => set((s) => ({ musicUnlockTick: s.musicUnlockTick + 1, musicAutoplayBlocked: false })),
 }));

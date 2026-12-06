@@ -52,7 +52,8 @@ import { ChatMessage } from '@/types/models';
 export default function ChatDetailScreen() {
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
-  const { user, theme, refreshMe, setPickerActive } = useAppStore();
+  const { user, theme, refreshMe, setPickerActive, setMusicSession } = useAppStore();
+  const globalMusicState = useAppStore((s) => (id && s.musicConvId === id ? s.musicState : null));
   const palette = useNuvoraTheme(theme);
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -73,6 +74,21 @@ export default function ChatDetailScreen() {
   const [musicState, setMusicState] = useState<GroupMusicState | null>(null);
   const [musicNotice, setMusicNotice] = useState<string | null>(null);
   const [botActionBusy, setBotActionBusy] = useState(false);
+
+  const syncMusicState = useCallback(
+    (next: GroupMusicState | null) => {
+      setMusicState(next);
+      if (id) setMusicSession(id, next);
+    },
+    [id, setMusicSession]
+  );
+
+  // Mirror updates pushed by the root GlobalGroupMusicHost (e.g. track ended/skipped while away)
+  useEffect(() => {
+    if (globalMusicState) {
+      setMusicState(globalMusicState);
+    }
+  }, [globalMusicState]);
 
   // Voice Note Recording & Playback
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
@@ -100,11 +116,11 @@ export default function ChatDetailScreen() {
       });
       setTypingNames((res.typing || []).map((t) => t.display_name));
       if (res.chat_theme) setChatTheme(res.chat_theme);
-      if (res.music_state) setMusicState(res.music_state);
+      if (res.music_state) syncMusicState(res.music_state);
     } catch {
       // Quietly ignore transient poll errors
     }
-  }, [id]);
+  }, [id, syncMusicState]);
 
   useEffect(() => {
     loadMessages().then(() => refreshMe().catch(() => {}));
@@ -185,7 +201,7 @@ export default function ChatDetailScreen() {
         }
         return next;
       });
-      if (res.music_state) setMusicState(res.music_state);
+      if (res.music_state) syncMusicState(res.music_state);
       if (res.local_notice) {
         setMusicNotice(res.local_notice);
         setTimeout(() => setMusicNotice((cur) => (cur === res.local_notice ? null : cur)), 5500);
@@ -481,7 +497,7 @@ export default function ChatDetailScreen() {
         if (res.bot_message && !next.some((m) => m.id === res.bot_message!.id)) next.push(res.bot_message);
         return next;
       });
-      if (res.music_state) setMusicState(res.music_state);
+      if (res.music_state) syncMusicState(res.music_state);
       if (res.local_notice) {
         setMusicNotice(res.local_notice);
         setTimeout(() => setMusicNotice((cur) => (cur === res.local_notice ? null : cur)), 5500);
@@ -499,7 +515,7 @@ export default function ChatDetailScreen() {
         method: 'POST',
         body: { action },
       });
-      if (res.music_state) setMusicState(res.music_state);
+      if (res.music_state) syncMusicState(res.music_state);
       openChatInfo();
       loadMessages();
     } catch (err: any) {
@@ -640,9 +656,10 @@ export default function ChatDetailScreen() {
       {musicState?.bot_in_group && id ? (
         <GroupMusicBar
           conversationId={id}
+          currentUserId={user?.id}
           state={musicState}
           theme={theme}
-          onStateChange={setMusicState}
+          onStateChange={syncMusicState}
           onSendCommand={sendQuickMusicCommand}
         />
       ) : null}
