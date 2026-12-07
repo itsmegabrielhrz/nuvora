@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, AppState, Image, PanResponder, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, AppState, Image, Keyboard, PanResponder, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Ellipse, Line, Path, Polygon, Rect } from 'react-native-svg';
 import { getSiteOrigin } from '@/api/client';
 import { isListScrolling, isReducedMotionPreferred } from '@/lib/perfBus';
@@ -162,13 +162,20 @@ function ShimejiBuddy({
     let tick = index * 11;
     let frameIdx = index * 2;
     let appActive = AppState.currentState === 'active';
+    let keyboardOpen = false;
     const appSub = AppState.addEventListener('change', (st) => {
       appActive = st === 'active';
     });
+    const kbShowSub = Keyboard.addListener('keyboardDidShow', () => {
+      keyboardOpen = true;
+    });
+    const kbHideSub = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardOpen = false;
+    });
 
     const id = setInterval(() => {
-      // Zero JS work while app is backgrounded, reduced motion is enabled, or user is scrolling a list
-      if (!appActive || isListScrolling() || isReducedMotionPreferred()) return;
+      // Zero JS work while app is backgrounded, keyboard is open, reduced motion is enabled, or user is scrolling
+      if (!appActive || keyboardOpen || isListScrolling() || isReducedMotionPreferred()) return;
       tick++;
       const win = winRef.current;
       const w = win.width;
@@ -246,11 +253,13 @@ function ShimejiBuddy({
           setKuromiFrame(nextFrame);
         }
       }
-    }, 210);
+    }, 280);
 
     return () => {
       clearInterval(id);
       appSub.remove();
+      kbShowSub.remove();
+      kbHideSub.remove();
     };
   }, [index, theme, animPos, bobAnim]);
 

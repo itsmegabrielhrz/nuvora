@@ -29,6 +29,9 @@ export default function SubscriptionScreen() {
   const [activeSub, setActiveSub] = useState<any>(null);
   const [isPremium, setIsPremium] = useState(false);
   const [xoftwareReady, setXoftwareReady] = useState(false);
+  const [roxyrReady, setRoxyReady] = useState(false);
+  const [gateways, setGateways] = useState<Array<{ id: string; label: string; desc?: string }>>([]);
+  const [selectedGateway, setSelectedGateway] = useState<string>('');
   const [wallet, setWallet] = useState<WalletSummary>({ user_id: '', balance_idr: 0, total_earned_idr: 0 });
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,6 +55,8 @@ export default function SubscriptionScreen() {
         active_sub: any;
         is_premium?: boolean;
         xoftware_ready?: boolean;
+        roxyr_ready?: boolean;
+        gateways?: Array<{ id: string; label: string; desc?: string }>;
         wallet?: WalletSummary;
         payment_history?: any[];
         name_style?: any;
@@ -60,6 +65,12 @@ export default function SubscriptionScreen() {
       setActiveSub(res.active_sub || null);
       setIsPremium(Boolean(res.is_premium || user?.admin_role));
       setXoftwareReady(Boolean(res.xoftware_ready));
+      setRoxyReady(Boolean(res.roxyr_ready));
+      const gwList = Array.isArray(res.gateways) ? res.gateways : [];
+      setGateways(gwList);
+      if (gwList.length > 0) {
+        setSelectedGateway((prev) => (prev && gwList.some((g) => g.id === prev) ? prev : gwList[0].id));
+      }
       if (res.wallet) setWallet(res.wallet);
       setHistory(res.payment_history || []);
       if (res.name_style) {
@@ -90,7 +101,7 @@ export default function SubscriptionScreen() {
     pollTimerRef.current = setInterval(async () => {
       try {
         const res = await apiRequest<{ status: string; payment?: PaymentCheckout }>(
-          `/payments/xoftware/status?ref_id=${encodeURIComponent(refId)}`,
+          `/payments/status?ref_id=${encodeURIComponent(refId)}`,
           { fresh: true }
         );
         if (res.status === 'approved') {
@@ -110,20 +121,23 @@ export default function SubscriptionScreen() {
     };
   }, [checkout, loadData, refreshMe]);
 
+  const anyGatewayReady = xoftwareReady || roxyrReady || gateways.length > 0;
+
   const startQrisCheckout = async (
     targetType: 'subscription' | 'wallet_topup',
     targetId?: string,
     amountIdr?: number
   ) => {
-    if (!xoftwareReady) {
-      Alert.alert('QRIS Belum Aktif', 'Admin belum mengaktifkan kredensial Pay Xoftware di Admin Panel.');
+    if (!anyGatewayReady) {
+      Alert.alert('QRIS Belum Aktif', 'Admin belum mengaktifkan gateway pembayaran (Roxyr Pay / Pay Xoftware) di Admin Panel.');
       return;
     }
     setCreatingQris(true);
     try {
-      const res = await apiRequest<{ checkout: PaymentCheckout }>('/payments/xoftware/create', {
+      const res = await apiRequest<{ checkout: PaymentCheckout }>('/payments/create', {
         method: 'POST',
         body: {
+          gateway: selectedGateway || gateways[0]?.id || undefined,
           target_type: targetType,
           target_id: targetId || undefined,
           amount_idr: amountIdr || undefined,
@@ -133,7 +147,7 @@ export default function SubscriptionScreen() {
         setCheckout(res.checkout);
       }
     } catch (err: any) {
-      Alert.alert('Gagal Membuat QRIS', err?.message || 'Tidak dapat menghubungi gateway Pay Xoftware.');
+      Alert.alert('Gagal Membuat QRIS', err?.message || 'Tidak dapat menghubungi gateway pembayaran.');
     } finally {
       setCreatingQris(false);
     }
@@ -208,7 +222,37 @@ export default function SubscriptionScreen() {
         </View>
       </View>
 
-      {/* Plans with Pay Xoftware QRIS Instant Buy */}
+      {/* Gateway selector when multiple payment gateways are active */}
+      {gateways.length > 1 && (
+        <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 13.5, marginBottom: 8 }}>Pilih Payment Gateway QRIS</Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {gateways.map((gw) => {
+              const active = (selectedGateway || gateways[0]?.id) === gw.id;
+              return (
+                <Pressable
+                  key={gw.id}
+                  onPress={() => setSelectedGateway(gw.id)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 10,
+                    paddingHorizontal: 10,
+                    borderRadius: Radius.md,
+                    borderWidth: 1.5,
+                    borderColor: active ? palette.violet : palette.border,
+                    backgroundColor: active ? palette.violetSoft : palette.elevated,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ color: active ? palette.violet : palette.text, fontWeight: '800', fontSize: 12.5 }}>{gw.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      {/* Plans with Automatic QRIS Instant Buy */}
       {plans.map((pl: any) => {
         const feats: string[] = Array.isArray(pl.features)
           ? pl.features
@@ -258,11 +302,11 @@ export default function SubscriptionScreen() {
               <Pressable
                 onPress={() => startQrisCheckout('subscription', pl.id)}
                 disabled={creatingQris}
-                style={[styles.qrisBtn, { backgroundColor: xoftwareReady ? palette.violet : palette.elevated, opacity: creatingQris ? 0.65 : 1 }]}
+                style={[styles.qrisBtn, { backgroundColor: anyGatewayReady ? palette.violet : palette.elevated, opacity: creatingQris ? 0.65 : 1 }]}
               >
-                <QrCode size={16} color={xoftwareReady ? '#FFF' : palette.muted} />
-                <Text style={{ color: xoftwareReady ? '#FFF' : palette.muted, fontWeight: '800', fontSize: 14 }}>
-                  {creatingQris ? 'Membuat QRIS...' : xoftwareReady ? 'Bayar Instan QRIS (Otomatis)' : 'QRIS Belum Aktif'}
+                <QrCode size={16} color={anyGatewayReady ? '#FFF' : palette.muted} />
+                <Text style={{ color: anyGatewayReady ? '#FFF' : palette.muted, fontWeight: '800', fontSize: 14 }}>
+                  {creatingQris ? 'Membuat QRIS...' : anyGatewayReady ? 'Bayar Instan QRIS (Otomatis)' : 'QRIS Belum Aktif'}
                 </Text>
               </Pressable>
             )}
@@ -415,7 +459,9 @@ export default function SubscriptionScreen() {
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <Text style={{ color: palette.mint, fontWeight: '800', fontSize: 13 }}>QRIS DINAMIS OTOMATIS</Text>
+              <Text style={{ color: palette.mint, fontWeight: '800', fontSize: 13 }}>
+                {(checkout?.gateway_label || 'QRIS DINAMIS OTOMATIS').toUpperCase()}
+              </Text>
               <Pressable onPress={() => setCheckout(null)} hitSlop={8}>
                 <X size={20} color={palette.muted} />
               </Pressable>
@@ -426,6 +472,11 @@ export default function SubscriptionScreen() {
                 <Text style={{ color: palette.violet, fontWeight: '800', fontSize: 24, marginVertical: 6 }}>
                   {formatIdr(checkout.amount_idr)}
                 </Text>
+                {Number(checkout.unique_offset || 0) > 0 && (
+                  <Text style={{ color: palette.mint, fontSize: 11.5, fontWeight: '700', marginBottom: 4 }}>
+                    Termasuk kode unik +{checkout.unique_offset} (transfer nominal tepat)
+                  </Text>
+                )}
                 <Text style={{ color: palette.muted, fontSize: 12, textAlign: 'center', marginBottom: 12 }}>
                   Scan dengan BCA, Mandiri, Dana, GoPay, OVO, atau ShopeePay. Aktivasi otomatis setelah lunas.
                 </Text>
@@ -442,7 +493,9 @@ export default function SubscriptionScreen() {
                     style={[styles.qrisBtn, { backgroundColor: palette.violet, width: '100%', marginTop: 0, marginBottom: 10 }]}
                   >
                     <ExternalLink size={16} color="#FFF" />
-                    <Text style={{ color: '#FFF', fontWeight: '800' }}>Buka Halaman Pembayaran Xoftware</Text>
+                    <Text style={{ color: '#FFF', fontWeight: '800' }}>
+                      Buka Halaman Pembayaran {checkout.gateway === 'roxyr' ? 'Roxyr Pay' : 'Xoftware'}
+                    </Text>
                   </Pressable>
                 )}
 

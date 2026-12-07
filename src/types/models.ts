@@ -341,6 +341,10 @@ export interface PaymentCheckout {
   ref_id: string;
   transaction_id?: string | null;
   amount_idr: number;
+  order_amount_idr?: number;
+  unique_offset?: number;
+  gateway?: 'roxyr' | 'xoftware' | string;
+  gateway_label?: string;
   package_name: string;
   target_type: 'subscription' | 'creator_plan' | 'wallet_topup';
   qris_text?: string | null;

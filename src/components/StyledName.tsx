@@ -292,7 +292,7 @@ const TITLEFX_FNS: Record<string, (o: LetterFrame, t: number, i: number, n: numb
 };
 
 // Single shared low-overhead clock across mounted TitleFx names (auto-pauses on scroll, background & reduced motion)
-const MAX_CONCURRENT_TFX = 8;
+const MAX_CONCURRENT_TFX = 4;
 const tfxListeners = new Set<(t: number) => void>();
 let tfxTimer: ReturnType<typeof setInterval> | null = null;
 let tfxAppActive = true;
@@ -321,7 +321,7 @@ function ensureTfxClock() {
         if (n < MAX_CONCURRENT_TFX) cb(t);
         n++;
       });
-    }, 90); // ~11 FPS — smooth per-letter motion with 30% lower JS CPU & zero scroll jank
+    }, 130); // ~7.7 FPS — smooth per-letter motion with 50% lower JS CPU & zero scroll jank
   }
 }
 

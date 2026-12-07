@@ -120,6 +120,7 @@ export default function RootLayout() {
   const routerRef = useRef(router);
   routerRef.current = router;
   const appStateRef = useRef(AppState.currentState);
+  const lastPushRegAtRef = useRef<number>(0);
 
   useEffect(() => {
     // Hydrate disk SWR cache in parallel with session bootstrap so first paint renders cached Feed in <50ms
@@ -152,6 +153,7 @@ export default function RootLayout() {
     if (!userId) return;
     // Defer push & background task registration until after first screen transition completes
     const task = InteractionManager.runAfterInteractions(() => {
+      lastPushRegAtRef.current = Date.now();
       registerForPushNotificationsAsync().catch(() => {});
       registerBackgroundNotificationTask().catch(() => {});
     });
@@ -171,7 +173,11 @@ export default function RootLayout() {
               if (r) setUnreadCounts(r.unread, r.unreadMessages);
             })
             .catch(() => {});
-          registerForPushNotificationsAsync().catch(() => {});
+          // Throttle FCM re-registration on resume to max once per 30 min (zero resume latency!)
+          if (Date.now() - lastPushRegAtRef.current > 30 * 60 * 1000) {
+            lastPushRegAtRef.current = Date.now();
+            registerForPushNotificationsAsync().catch(() => {});
+          }
         }
       }
     });
@@ -230,8 +236,8 @@ export default function RootLayout() {
       }
     };
 
-    const initial = setTimeout(runSync, 2500);
-    const timer = setInterval(runSync, 20000);
+    const initial = setTimeout(runSync, 3500);
+    const timer = setInterval(runSync, 30000);
     return () => {
       active = false;
       clearTimeout(initial);
