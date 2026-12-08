@@ -14,7 +14,8 @@ import { Link } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import * as Google from 'expo-auth-session/providers/google';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Eye, EyeOff, Globe, Sparkles } from 'lucide-react-native';
+import { Eye, EyeOff, Globe } from 'lucide-react-native';
+import Svg, { Circle, ClipPath, Defs, G, Polygon, Rect } from 'react-native-svg';
 import { apiRequest, getApiBaseUrl } from '@/api/client';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
@@ -85,8 +86,20 @@ export default function LoginScreen() {
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.bg }]}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.container}>
         <View style={styles.brandHeader}>
-          <View style={[styles.logoBox, { backgroundColor: palette.violet }]}>
-            <Sparkles size={28} color="#FFFFFF" />
+          <View style={styles.logoBox}>
+            <Svg width={64} height={64} viewBox="0 0 180 180">
+              <Defs>
+                <ClipPath id="nuLoginLogoClip">
+                  <Circle cx="90" cy="90" r="84" />
+                </ClipPath>
+              </Defs>
+              <Circle cx="90" cy="90" r="86" fill="#000000" stroke="#2A2E3B" strokeWidth="3" />
+              <G clipPath="url(#nuLoginLogoClip)">
+                <Rect x="54" y="54" width="14" height="72" fill="#FFFFFF" />
+                <Polygon points="54,54 70,54 157,166 141,166" fill="#FFFFFF" />
+                <Polygon points="112,54 126,54 126,114 112,96" fill="#FFFFFF" />
+              </G>
+            </Svg>
           </View>
           <Text style={[styles.title, { color: palette.text }]}>NUVORA</Text>
           <Text style={[styles.subtitle, { color: palette.muted }]}>{t(locale, 'tagline')}</Text>

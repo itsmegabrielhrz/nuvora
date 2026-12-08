@@ -17,7 +17,7 @@ import {
 import { useRouter } from 'expo-router';
 import { ResizeMode, Video } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
-import { Image as ImageIcon, Plus, Send, Sparkles, Trash2, X } from 'lucide-react-native';
+import { Image as ImageIcon, Plus, Send, Trash2, X } from 'lucide-react-native';
 import { apiRequest, getCachedApiResponse, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { FeedSkeleton } from '@/components/FeedSkeleton';
@@ -52,10 +52,9 @@ export default function HomeFeedScreen() {
   const lastStoryTickRef = useRef(openStoryTick);
 
   const [tab, setTab] = useState<'for_you' | 'friends'>('for_you');
-  const initialCache = getCachedApiResponse<{ posts?: PostItem[]; stories?: StoryItem[]; daily_prompt?: any }>('/feed?tab=for_you&page=1');
+  const initialCache = getCachedApiResponse<{ posts?: PostItem[]; stories?: StoryItem[] }>('/feed?tab=for_you&page=1');
   const [posts, setPosts] = useState<PostItem[]>(() => initialCache?.posts || []);
   const [stories, setStories] = useState<StoryItem[]>(() => initialCache?.stories || []);
-  const [dailyPrompt, setDailyPrompt] = useState<{ tag: string; prompt: string; date: string } | null>(() => initialCache?.daily_prompt || null);
   const [loading, setLoading] = useState(!initialCache?.posts?.length);
   const [refreshing, setRefreshing] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
@@ -124,21 +123,19 @@ export default function HomeFeedScreen() {
     async (showLoader = false) => {
       if (!userId) return; // Prevents "Authentication required" popup while redirecting to login
       const path = `/feed?tab=${tab}&page=1`;
-      const cached = getCachedApiResponse<{ posts?: PostItem[]; stories?: StoryItem[]; daily_prompt?: any }>(path);
+      const cached = getCachedApiResponse<{ posts?: PostItem[]; stories?: StoryItem[] }>(path);
       if (cached?.posts?.length) {
         setPosts(cached.posts);
         if (cached.stories) setStories(cached.stories);
-        if (cached.daily_prompt) setDailyPrompt(cached.daily_prompt);
         setLoading(false);
       } else if (showLoader) {
         setLoading(true);
       }
       try {
         setFeedError(null);
-        const res = await apiRequest<{ posts: PostItem[]; stories: StoryItem[]; daily_prompt?: any }>(path, { fresh: true });
+        const res = await apiRequest<{ posts: PostItem[]; stories: StoryItem[] }>(path, { fresh: true });
         setPosts(res.posts || []);
         setStories(res.stories || []);
-        if (res.daily_prompt) setDailyPrompt(res.daily_prompt);
       } catch (err: any) {
         if (err?.status !== 401) {
           setFeedError(err?.message || 'Gagal menyegarkan feed. Menampilkan data tersimpan.');
@@ -434,36 +431,6 @@ export default function HomeFeedScreen() {
           </View>
         </View>
 
-        {dailyPrompt && (
-          <Pressable
-            onPress={() => {
-              setContent(`${dailyPrompt.tag} `);
-              setComposerOpen(true);
-            }}
-            android_ripple={{ color: palette.ripple }}
-            style={({ pressed }) => [
-              styles.sparkCard,
-              palette.mode === 'light' && Elevation.card,
-              { backgroundColor: palette.surface, borderColor: palette.border, opacity: pressed ? 0.9 : 1 },
-            ]}
-          >
-            <View style={[styles.sparkIconBox, { backgroundColor: palette.mintSoft }]}>
-              <Sparkles size={18} color={palette.mint} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: palette.mint, fontSize: 11, fontWeight: '800', letterSpacing: 0.4 }}>
-                DAILY SPARK · {dailyPrompt.date}
-              </Text>
-              <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14, marginTop: 2, lineHeight: 20 }}>
-                {dailyPrompt.prompt}
-              </Text>
-            </View>
-            <View style={[styles.sparkCta, { backgroundColor: palette.violetSoft }]}>
-              <Text style={{ color: palette.violet, fontWeight: '800', fontSize: 12 }}>Jawab</Text>
-            </View>
-          </Pressable>
-        )}
-
         {/* 24-Hour Stories / Status Strip */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.storiesRow}>
           <Pressable onPress={() => setStoryComposerOpen(true)} style={styles.storyItem}>
@@ -526,7 +493,7 @@ export default function HomeFeedScreen() {
         </Pressable>
       </View>
     );
-  }, [user, feedError, loadFeed, palette, tab, locale, dailyPrompt, storyGroups]);
+  }, [user, feedError, loadFeed, palette, tab, locale, storyGroups]);
 
   if (!user) return null;
 
@@ -839,9 +806,6 @@ const styles = StyleSheet.create({
   tabsRow: { flexDirection: 'row', gap: 8 },
   pill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.sm, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  sparkCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, borderWidth: 1, marginBottom: 14, overflow: 'hidden' },
-  sparkIconBox: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  sparkCta: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.pill },
   storiesRow: { marginBottom: 14 },
   storyItem: { width: 76, alignItems: 'center', marginRight: 10 },
   storyRing: { padding: 3, borderRadius: 999, borderWidth: 2, marginBottom: 5 },

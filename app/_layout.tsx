@@ -98,6 +98,24 @@ function navigateFromLink(router: ReturnType<typeof useRouter>, linkUrl?: string
     router.push('/pages' as any);
     return;
   }
+  const groupMatch = linkUrl.match(/^\/c\/([a-zA-Z0-9\-_]+)/);
+  if (groupMatch) {
+    router.push(`/group/${groupMatch[1]}` as any);
+    return;
+  }
+  if (linkUrl.startsWith('/groups')) {
+    router.push('/(tabs)/communities');
+    return;
+  }
+  const hashtagMatch = linkUrl.match(/^\/hashtag\/([a-zA-Z0-9_]+)/i);
+  if (hashtagMatch) {
+    router.push({ pathname: '/daily-trend' as any, params: { tag: hashtagMatch[1] } });
+    return;
+  }
+  if (linkUrl.startsWith('/daily-trend')) {
+    router.push('/daily-trend' as any);
+    return;
+  }
   const callMatch = linkUrl.match(/^\/call\/([a-f0-9-]{36})/i);
   if (callMatch) {
     router.push(`/call/${callMatch[1]}` as any);
@@ -296,6 +314,7 @@ export default function RootLayout() {
           <Stack.Screen name="settings" options={{ title: 'Pengaturan' }} />
           <Stack.Screen name="account-settings" options={{ title: 'Pengaturan Akun' }} />
           <Stack.Screen name="missions" options={{ title: 'Misi Free Trial' }} />
+          <Stack.Screen name="daily-trend" options={{ title: 'Daily Trend' }} />
         </Stack>
         <GlobalGroupMusicHost />
         <ShimejiOverlay />

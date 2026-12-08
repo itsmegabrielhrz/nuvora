@@ -200,11 +200,43 @@ export interface ChatMessage {
 export interface NotificationItem {
   id: string;
   category: string;
+  group_category?: 'interactions' | 'friends' | 'communities' | 'system' | string;
+  entity_type?: string | null;
+  entity_id?: string | null;
   message: string;
+  context_excerpt?: string | null;
   link_url: string | null;
   is_read: number | boolean;
   actor_name: string | null;
+  actor_username?: string | null;
+  actor_avatar?: string | null;
+  time_ago?: string | null;
   created_at: string;
+}
+
+export interface DailyTrendItem {
+  id: string;
+  tag: string;
+  posts_today: number;
+  posts_yesterday: number;
+  delta: number;
+  interactions_today: number;
+  participants_today: number;
+  trend_direction: 'new' | 'up' | 'down' | 'steady';
+  trend_label: string;
+  last_activity_at: string | null;
+  last_activity_ago: string | null;
+  url: string;
+}
+
+export interface DailyTrendResponse {
+  ok: boolean;
+  date: string;
+  timezone: string;
+  period_label: string;
+  updated_at: string;
+  total: number;
+  items: DailyTrendItem[];
 }
 
 export interface MoodItem {

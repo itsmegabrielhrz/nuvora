@@ -19,6 +19,7 @@ import {
   Settings,
   Shield,
   Sun,
+  TrendingUp,
   Wallet,
 } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
@@ -54,6 +55,7 @@ export default function MenuHubScreen() {
     {
       title: 'Jelajah & Sosial',
       items: [
+        { label: 'Daily Trend', desc: 'Topik ramai hari ini', Icon: TrendingUp, route: '/daily-trend', badge: 0 },
         { label: 'Live Studio', desc: 'Live Kamera & Game', Icon: Radio, route: '/live', badge: 0 },
         { label: 'Kelola Halaman', desc: 'Buat & atur halaman', Icon: Briefcase, route: '/pages', badge: 0 },
         { label: 'Groups', desc: 'Grup publik & privat', Icon: Layers, route: '/(tabs)/communities', badge: 0 },
