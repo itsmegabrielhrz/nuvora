@@ -8,6 +8,8 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -22,9 +24,15 @@ import {
   Archive,
   Bell,
   BellOff,
+  BookOpen,
+  Camera,
+  Copy,
   FileText,
+  Forward,
   Image as ImageIcon,
   Info,
+  Link2,
+  LogOut,
   Mic,
   Music2,
   Paperclip,
@@ -34,16 +42,19 @@ import {
   Pin,
   Play,
   Reply,
+  Search,
   Send,
   Smile,
   Square,
   Trash2,
+  UserPlus,
   Video as VideoIcon,
   X,
 } from 'lucide-react-native';
-import { apiRequest, resolveMediaUrl } from '@/api/client';
+import { apiRequest, getSiteOrigin, resolveMediaUrl } from '@/api/client';
 import { GroupMusicBar, GroupMusicState } from '@/components/GroupMusicBar';
 import { StyledName } from '@/components/StyledName';
+import { ZoomImageModal } from '@/components/ZoomImageModal';
 import { notifyScrollActive, notifyScrollIdle } from '@/lib/perfBus';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
@@ -74,6 +85,19 @@ export default function ChatDetailScreen() {
   const [musicState, setMusicState] = useState<GroupMusicState | null>(null);
   const [musicNotice, setMusicNotice] = useState<string | null>(null);
   const [botActionBusy, setBotActionBusy] = useState(false);
+
+  // Premium Message Context Menu, Reader, Forward & Group Management states
+  const [ctxMsg, setCtxMsg] = useState<ChatMessage | null>(null);
+  const [readerMsg, setReaderMsg] = useState<ChatMessage | null>(null);
+  const [detailMsg, setDetailMsg] = useState<ChatMessage | null>(null);
+  const [forwardMsg, setForwardMsg] = useState<ChatMessage | null>(null);
+  const [forwardConvs, setForwardConvs] = useState<any[]>([]);
+  const [groupTitleDraft, setGroupTitleDraft] = useState('');
+  const [groupDescDraft, setGroupDescDraft] = useState('');
+  const [memberFilter, setMemberFilter] = useState('');
+  const [inviteQuery, setInviteQuery] = useState('');
+  const [inviteCandidates, setInviteCandidates] = useState<any[]>([]);
+  const [savingGroup, setSavingGroup] = useState(false);
 
   const syncMusicState = useCallback(
     (next: GroupMusicState | null) => {
@@ -124,6 +148,17 @@ export default function ChatDetailScreen() {
 
   useEffect(() => {
     loadMessages().then(() => refreshMe().catch(() => {}));
+    if (id) {
+      apiRequest<{ details: any }>(`/messages/${id}/details`)
+        .then((res) => {
+          if (res.details) {
+            setDetails(res.details);
+            setGroupTitleDraft(String(res.details?.conversation?.title || ''));
+            setGroupDescDraft(String(res.details?.conversation?.description || ''));
+          }
+        })
+        .catch(() => {});
+    }
     // Preload sticker packs once in background so Sticker Studio opens instantly
     apiRequest<{ packs: any[] }>('/messages/stickers')
       .then((res) => { if (res.packs) setStickerPacks(res.packs); })
@@ -134,7 +169,7 @@ export default function ChatDetailScreen() {
       if (recTimerRef.current) clearInterval(recTimerRef.current);
       if (soundRef.current) soundRef.current.unloadAsync().catch(() => {});
     };
-  }, [loadMessages, refreshMe]);
+  }, [id, loadMessages, refreshMe]);
 
   // Inverted order so FlatList opens IMMEDIATELY at the newest message at the bottom (no scroll-down delay)
   const reversedMessages = useMemo(() => [...messages].reverse(), [messages]);
@@ -377,11 +412,177 @@ export default function ChatDetailScreen() {
     if (!id) return;
     setInfoOpen(true);
     try {
-      const res = await apiRequest<{ details: any }>(`/messages/${id}/details`);
+      const res = await apiRequest<{ details: any }>(`/messages/${id}/details`, { fresh: true });
       setDetails(res.details);
       const other = (res.details?.members || []).find((mb: any) => mb.user_id !== user?.id);
       setNickDraft(other?.nickname || '');
+      setGroupTitleDraft(String(res.details?.conversation?.title || ''));
+      setGroupDescDraft(String(res.details?.conversation?.description || ''));
     } catch {}
+  };
+
+  const saveGroupInfo = async (extraPayload: Record<string, any> = {}) => {
+    if (!id || savingGroup) return;
+    setSavingGroup(true);
+    try {
+      await apiRequest(`/messages/${id}/group-update`, {
+        method: 'POST',
+        body: {
+          title: groupTitleDraft.trim(),
+          description: groupDescDraft.trim(),
+          ...extraPayload,
+        },
+      });
+      await openChatInfo();
+      Alert.alert('Tersimpan', 'Pengaturan grup diperbarui.');
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Tidak dapat memperbarui grup.');
+    } finally {
+      setSavingGroup(false);
+    }
+  };
+
+  const pickGroupPhoto = async () => {
+    if (!id) return;
+    setPickerActive(true);
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Izin Diperlukan', 'Berikan izin galeri untuk mengganti foto grup.');
+        return;
+      }
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.82,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const asset = picked.assets[0];
+      const fd = new FormData();
+      fd.append('avatar', {
+        uri: asset.uri,
+        name: asset.fileName || 'group_avatar.jpg',
+        type: asset.mimeType || 'image/jpeg',
+      } as any);
+      await apiRequest(`/messages/${id}/group-update`, { method: 'POST', body: fd, isMultipart: true });
+      await openChatInfo();
+      Alert.alert('Berhasil', 'Foto grup diperbarui.');
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Tidak dapat mengunggah foto grup.');
+    } finally {
+      setPickerActive(false);
+    }
+  };
+
+  const searchInvitable = async (q: string) => {
+    setInviteQuery(q);
+    if (!id || !q.trim()) {
+      setInviteCandidates([]);
+      return;
+    }
+    try {
+      const res = await apiRequest<{ users: any[] }>(`/messages/${id}/members/search?q=${encodeURIComponent(q.trim())}`, { fresh: true });
+      setInviteCandidates(res.users || []);
+    } catch {
+      setInviteCandidates([]);
+    }
+  };
+
+  const addMemberToGroup = async (targetUserId: string) => {
+    if (!id) return;
+    try {
+      await apiRequest(`/messages/${id}/members/add`, { method: 'POST', body: { user_id: targetUserId } });
+      setInviteQuery('');
+      setInviteCandidates([]);
+      await openChatInfo();
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Tidak dapat menambahkan anggota.');
+    }
+  };
+
+  const changeMemberRole = async (targetUserId: string, role: string) => {
+    if (!id) return;
+    try {
+      await apiRequest(`/messages/${id}/members/role`, { method: 'POST', body: { user_id: targetUserId, role } });
+      await openChatInfo();
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Tidak dapat mengubah peran.');
+    }
+  };
+
+  const removeMemberFromGroup = (targetUserId: string, name: string) => {
+    if (!id) return;
+    Alert.alert('Keluarkan Anggota', `Keluarkan ${name} dari grup ini?`, [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Keluarkan',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiRequest(`/messages/${id}/members/remove`, { method: 'POST', body: { user_id: targetUserId } });
+            await openChatInfo();
+          } catch (err: any) {
+            Alert.alert('Gagal', err?.message || 'Tidak dapat mengeluarkan anggota.');
+          }
+        },
+      },
+    ]);
+  };
+
+  const manageInviteLink = async (revoke: boolean) => {
+    if (!id) return;
+    try {
+      await apiRequest(`/messages/${id}/invite`, { method: 'POST', body: { revoke, expire_days: 7 } });
+      await openChatInfo();
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Tidak dapat memperbarui tautan undangan.');
+    }
+  };
+
+  const leaveCurrentGroup = () => {
+    if (!id) return;
+    Alert.alert('Keluar dari Grup', 'Anda yakin ingin keluar dari grup ini?', [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Keluar',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiRequest(`/messages/${id}/leave`, { method: 'POST' });
+            setInfoOpen(false);
+            router.replace('/(tabs)/messages');
+          } catch (err: any) {
+            Alert.alert('Gagal', err?.message || 'Tidak dapat keluar dari grup.');
+          }
+        },
+      },
+    ]);
+  };
+
+  const openForwardPicker = async (msg: ChatMessage) => {
+    setForwardMsg(msg);
+    try {
+      const res = await apiRequest<{ conversations: any[] }>('/messages?filter=all', { fresh: true });
+      setForwardConvs(res.conversations || []);
+    } catch {
+      setForwardConvs([]);
+    }
+  };
+
+  const executeForward = async (targetConvId: string) => {
+    if (!forwardMsg) return;
+    try {
+      await apiRequest('/messages/forward', {
+        method: 'POST',
+        body: { message_id: forwardMsg.id, target_conversation_id: targetConvId },
+      });
+      setForwardMsg(null);
+      if (targetConvId === id) loadMessages();
+      Alert.alert('Diteruskan', 'Pesan berhasil diteruskan.');
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Tidak dapat meneruskan pesan.');
+    }
   };
 
   const toggleStickerPicker = async () => {
@@ -699,8 +900,11 @@ export default function ChatDetailScreen() {
             : item.attachment_url;
           const myBg = chatTheme.bubble_mine || palette.violet;
           const otherBg = chatTheme.bubble_other || palette.surface;
+          const isLongBody = !isDel && Boolean(item.body) && item.body.length > 420;
           return (
-            <View
+            <Pressable
+              onLongPress={() => { if (!isDel) setCtxMsg(item); }}
+              delayLongPress={360}
               style={[
                 styles.bubble,
                 isSt
@@ -735,9 +939,9 @@ export default function ChatDetailScreen() {
                 </View>
               )}
 
-              {/* Image Attachment -> Click to Open Full-Screen Viewer */}
+              {/* Image Attachment -> Tap or Long-Press Opens Premium Blur Zoom Viewer */}
               {!isDel && attUrl && item.attachment_type === 'image' && (
-                <Pressable onPress={() => setViewerImg(attUrl)}>
+                <Pressable onPress={() => setViewerImg(attUrl)} onLongPress={() => setViewerImg(attUrl)} delayLongPress={300}>
                   <Image source={{ uri: attUrl }} style={{ width: 220, height: 170, borderRadius: 10, marginBottom: 6 }} resizeMode="cover" />
                 </Pressable>
               )}
@@ -768,61 +972,57 @@ export default function ChatDetailScreen() {
               )}
 
               {item.body ? (
-                <Text style={{ color: mine ? '#FFF' : palette.text, fontSize: 15, fontStyle: isDel ? 'italic' : 'normal' }}>
-                  {item.body}
-                </Text>
+                <>
+                  <Text
+                    numberOfLines={isLongBody ? 8 : undefined}
+                    style={{ color: mine ? '#FFF' : palette.text, fontSize: 15, lineHeight: 21, fontStyle: isDel ? 'italic' : 'normal' }}
+                  >
+                    {item.body}
+                  </Text>
+                  {isLongBody && (
+                    <Pressable onPress={() => setReaderMsg(item)} style={{ marginTop: 4 }}>
+                      <Text style={{ color: mine ? '#E0E7FF' : palette.violet, fontSize: 12.5, fontWeight: '700', textDecorationLine: 'underline' }}>
+                        Baca selengkapnya
+                      </Text>
+                    </Pressable>
+                  )}
+                </>
               ) : null}
 
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 5 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <StyledName
-                    name={item.sender_nickname || item.display_name}
-                    nameColor={item.name_color}
-                    nameGradient={item.name_gradient}
-                    nameFont={item.name_font}
-                    nameEffect={(item as any).name_effect}
-                    fallbackColor={mine && !isSt ? 'rgba(255,255,255,0.85)' : palette.muted}
-                    fontSize={11}
-                    fontWeight="700"
-                  />
+                  {!mine && (
+                    <StyledName
+                      name={item.sender_nickname || item.display_name}
+                      nameColor={item.name_color}
+                      nameGradient={item.name_gradient}
+                      nameFont={item.name_font}
+                      nameEffect={(item as any).name_effect}
+                      fallbackColor={palette.muted}
+                      fontSize={11}
+                      fontWeight="700"
+                    />
+                  )}
                   {isBot ? (
                     <View style={{ backgroundColor: palette.violetSoft, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 99 }}>
                       <Text style={{ color: palette.violet, fontSize: 9, fontWeight: '800' }}>BOT</Text>
                     </View>
                   ) : null}
-                  {!isDel && item.is_pinned ? <Pin size={12} color={palette.mint} /> : null}
+                  {!isDel && item.is_pinned ? <Pin size={11} color={palette.mint} /> : null}
                   {!isDel && item.is_edited ? (
-                    <Text style={{ color: mine && !isSt ? 'rgba(255,255,255,0.75)' : palette.muted, fontSize: 11 }}>· (edited)</Text>
+                    <Text style={{ color: mine && !isSt ? 'rgba(255,255,255,0.75)' : palette.muted, fontSize: 10.5 }}>diedit</Text>
                   ) : null}
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Text style={{ color: mine && !isSt ? 'rgba(255,255,255,0.75)' : palette.muted, fontSize: 10.5, fontVariant: ['tabular-nums'] }}>
+                    {String(item.created_at || '').slice(11, 16)}
+                  </Text>
                   {mine && !isDel ? (
                     <Text style={{ color: item.is_read ? palette.mint : 'rgba(255,255,255,0.75)', fontSize: 11, fontWeight: '800' }}>
                       {item.is_read ? '✓✓' : '✓'}
                     </Text>
                   ) : null}
                 </View>
-                {!isDel && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
-                    <Pressable onPress={() => setReactTargetId(reactTargetId === item.id ? null : item.id)}>
-                      <Smile size={14} color={mine && !isSt ? '#FFF' : palette.muted} />
-                    </Pressable>
-                    <Pressable onPress={() => { setEditingMsg(null); setReplyTo(item); }}>
-                      <Reply size={14} color={mine && !isSt ? '#FFF' : palette.muted} />
-                    </Pressable>
-                    <Pressable onPress={() => togglePinMsg(item.id)}>
-                      <Pin size={13} color={item.is_pinned ? palette.mint : (mine && !isSt ? '#FFF' : palette.muted)} />
-                    </Pressable>
-                    {mine && item.body.trim().length > 0 && (
-                      <Pressable onPress={() => { setReplyTo(null); setEditingMsg(item); setBody(item.body); }}>
-                        <Pencil size={13} color={mine && !isSt ? '#FFF' : palette.muted} />
-                      </Pressable>
-                    )}
-                    {mine && (
-                      <Pressable onPress={() => deleteMsg(item)}>
-                        <Trash2 size={13} color={mine && !isSt ? '#FFF' : palette.danger} />
-                      </Pressable>
-                    )}
-                  </View>
-                )}
               </View>
 
               {/* Reactions Pills */}
@@ -849,18 +1049,7 @@ export default function ChatDetailScreen() {
                   ))}
                 </View>
               )}
-
-              {/* Quick Reaction Picker Bar */}
-              {reactTargetId === item.id && (
-                <View style={{ flexDirection: 'row', gap: 6, marginTop: 6, backgroundColor: palette.surface, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 99 }}>
-                  {['👍', '❤️', '😂', '😮', '😢', '🔥'].map((em) => (
-                    <Pressable key={em} onPress={() => reactToMsg(item.id, em)}>
-                      <Text style={{ fontSize: 18 }}>{em}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-            </View>
+            </Pressable>
           );
         }}
       />
@@ -912,8 +1101,14 @@ export default function ChatDetailScreen() {
         </View>
       )}
 
-      {/* Voice Note Recording Bar OR Standard Input Bar */}
-      {recording ? (
+      {/* Voice Note Recording Bar OR Read-Only Group Notice OR Standard Input Bar */}
+      {details?.conversation?.type === 'group' && details?.my_permissions?.can_send_messages === false ? (
+        <View style={[styles.bar, { backgroundColor: palette.surface, borderTopColor: palette.border, justifyContent: 'center', paddingBottom: Math.max(12, insets.bottom) }]}>
+          <Text style={{ color: palette.muted, fontSize: 13, textAlign: 'center', paddingVertical: 6 }}>
+            Hanya {details?.permissions?.perm_send_messages === 'owner' ? 'Owner grup' : 'Owner & Admin grup'} yang dapat mengirim pesan.
+          </Text>
+        </View>
+      ) : recording ? (
         <View style={[styles.bar, { backgroundColor: palette.surface, borderTopColor: palette.danger, paddingBottom: Math.max(10, insets.bottom) }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minHeight: 42 }}>
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: palette.danger }} />
@@ -1000,149 +1195,467 @@ export default function ChatDetailScreen() {
         </View>
       )}
 
-      {/* Chat Info, Custom Nickname & Chat Theme Modal */}
+      {/* Chat Info, Group Management, Permissions & Theme Modal */}
       <Modal visible={infoOpen} animationType="slide" transparent onRequestClose={() => setInfoOpen(false)}>
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(10,12,20,0.75)', justifyContent: 'flex-end' }} onPress={() => setInfoOpen(false)}>
-          <Pressable style={{ backgroundColor: palette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 32 }} onPress={() => {}}>
+          <Pressable style={{ backgroundColor: palette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 28, maxHeight: '86%' }} onPress={() => {}}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Info, Nickname &amp; Tema Chat</Text>
-              <Pressable onPress={() => setInfoOpen(false)}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>
+                {details?.conversation?.type === 'group' ? 'Info & Kelola Grup' : 'Info, Nickname & Tema'}
+              </Text>
+              <Pressable onPress={() => setInfoOpen(false)} hitSlop={8}>
                 <X size={20} color={palette.muted} />
               </Pressable>
             </View>
 
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
-              <Pressable
-                onPress={() => toggleConvFlag('pin')}
-                android_ripple={{ color: palette.violetSoft }}
-                style={{ flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 12, backgroundColor: palette.elevated, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-              >
-                <Pin size={15} color={details?.my_member?.is_pinned ? palette.violet : palette.text} />
-                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
-                  {details?.my_member?.is_pinned ? 'Lepas Pin' : 'Sematkan'}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => toggleConvFlag('mute')}
-                android_ripple={{ color: palette.violetSoft }}
-                style={{ flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 12, backgroundColor: palette.elevated, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-              >
-                {details?.my_member?.is_muted ? <Bell size={15} color={palette.text} /> : <BellOff size={15} color={palette.text} />}
-                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
-                  {details?.my_member?.is_muted ? 'Bunyikan' : 'Bisukan'}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => toggleConvFlag('archive')}
-                android_ripple={{ color: palette.violetSoft }}
-                style={{ flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 12, backgroundColor: palette.elevated, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-              >
-                <Archive size={15} color={palette.text} />
-                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
-                  {details?.my_member?.is_archived ? 'Keluarkan' : 'Arsipkan'}
-                </Text>
-              </Pressable>
-            </View>
-
-            <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>Custom Chat Nickname (Lokal)</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
-              <TextInput
-                value={nickDraft}
-                onChangeText={setNickDraft}
-                placeholder="Nama panggilan khusus di chat ini..."
-                placeholderTextColor={palette.muted}
-                style={{ flex: 1, backgroundColor: palette.elevated, color: palette.text, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13 }}
-              />
-              <Pressable onPress={savePeerNickname} style={{ backgroundColor: palette.violet, paddingHorizontal: 14, borderRadius: 12, justifyContent: 'center' }}>
-                <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }}>Simpan</Text>
-              </Pressable>
-            </View>
-
-            <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>Tema Gelembung Chat</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 14 }}>
-              {[
-                ['default', 'Default'],
-                ['midnight', 'Midnight'],
-                ['mint_breeze', 'Mint'],
-                ['kuromi_night', 'Kuromi'],
-                ['winter_frost', 'Winter'],
-                ['sunset_coral', 'Sunset'],
-              ].map(([pk, pl]) => (
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
                 <Pressable
-                  key={pk}
-                  onPress={() => applyChatThemePreset(pk)}
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 7,
-                    borderRadius: 99,
-                    backgroundColor: chatTheme.preset === pk ? palette.violetSoft : palette.elevated,
-                    borderWidth: 1,
-                    borderColor: chatTheme.preset === pk ? palette.violet : palette.border,
-                  }}
+                  onPress={() => toggleConvFlag('pin')}
+                  android_ripple={{ color: palette.violetSoft }}
+                  style={{ flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 12, backgroundColor: palette.elevated, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                 >
-                  <Text style={{ color: chatTheme.preset === pk ? palette.violet : palette.text, fontWeight: '700', fontSize: 12 }}>{pl}</Text>
+                  <Pin size={15} color={details?.my_member?.is_pinned ? palette.violet : palette.text} />
+                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
+                    {details?.my_member?.is_pinned ? 'Lepas Pin' : 'Sematkan'}
+                  </Text>
                 </Pressable>
-              ))}
-              <Pressable onPress={() => applyChatThemePreset('default', true)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99, backgroundColor: palette.dangerSoft }}>
-                <Text style={{ color: palette.danger, fontWeight: '700', fontSize: 12 }}>Reset</Text>
-              </Pressable>
-            </View>
+                <Pressable
+                  onPress={() => toggleConvFlag('mute')}
+                  android_ripple={{ color: palette.violetSoft }}
+                  style={{ flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 12, backgroundColor: palette.elevated, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                >
+                  {details?.my_member?.is_muted ? <Bell size={15} color={palette.text} /> : <BellOff size={15} color={palette.text} />}
+                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
+                    {details?.my_member?.is_muted ? 'Bunyikan' : 'Bisukan'}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => toggleConvFlag('archive')}
+                  android_ripple={{ color: palette.violetSoft }}
+                  style={{ flex: 1, minHeight: 44, paddingVertical: 10, borderRadius: 12, backgroundColor: palette.elevated, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                >
+                  <Archive size={15} color={palette.text} />
+                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
+                    {details?.my_member?.is_archived ? 'Keluarkan' : 'Arsipkan'}
+                  </Text>
+                </Pressable>
+              </View>
 
-            {details?.conversation?.type === 'group' && (
-              <View style={{ padding: 12, borderRadius: 14, backgroundColor: palette.elevated, borderWidth: 1, borderColor: palette.border }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: palette.violetSoft, alignItems: 'center', justifyContent: 'center' }}>
-                    <Music2 size={18} color={palette.violet} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: palette.text, fontWeight: '800', fontSize: 13 }}>NUVORA Music Bot</Text>
-                    <Text style={{ color: palette.muted, fontSize: 11 }}>
-                      {details?.music_bot_in_group || musicState?.bot_in_group
-                        ? 'Aktif di grup · Ketik !play <lagu> atau !help'
-                        : 'Belum ditambahkan ke grup ini'}
+              {details?.conversation?.type === 'group' && (
+                <View style={{ marginBottom: 16, gap: 12 }}>
+                  {(details?.my_permissions?.can_edit_name || details?.my_permissions?.can_edit_photo) && (
+                    <View style={{ padding: 12, borderRadius: 14, backgroundColor: palette.elevated, borderWidth: 1, borderColor: palette.border, gap: 8 }}>
+                      <Text style={{ color: palette.text, fontWeight: '800', fontSize: 13 }}>Profil Grup</Text>
+                      {details?.my_permissions?.can_edit_photo && (
+                        <Pressable onPress={pickGroupPhoto} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: palette.violetSoft, alignSelf: 'flex-start' }}>
+                          <Camera size={15} color={palette.violet} />
+                          <Text style={{ color: palette.violet, fontWeight: '700', fontSize: 12 }}>Ganti Foto Grup</Text>
+                        </Pressable>
+                      )}
+                      {details?.my_permissions?.can_edit_name && (
+                        <>
+                          <TextInput
+                            value={groupTitleDraft}
+                            onChangeText={setGroupTitleDraft}
+                            placeholder="Nama grup"
+                            placeholderTextColor={palette.muted}
+                            style={{ backgroundColor: palette.surface, color: palette.text, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13 }}
+                          />
+                          <TextInput
+                            value={groupDescDraft}
+                            onChangeText={setGroupDescDraft}
+                            placeholder="Deskripsi grup..."
+                            placeholderTextColor={palette.muted}
+                            multiline
+                            style={{ backgroundColor: palette.surface, color: palette.text, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, minHeight: 54, textAlignVertical: 'top' }}
+                          />
+                          <Pressable
+                            disabled={savingGroup}
+                            onPress={() => saveGroupInfo()}
+                            style={{ backgroundColor: palette.violet, paddingVertical: 10, borderRadius: 10, alignItems: 'center', opacity: savingGroup ? 0.6 : 1 }}
+                          >
+                            <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12.5 }}>Simpan Info Grup</Text>
+                          </Pressable>
+                        </>
+                      )}
+                    </View>
+                  )}
+
+                  {details?.my_permissions?.can_edit_permissions && (
+                    <View style={{ padding: 12, borderRadius: 14, backgroundColor: palette.elevated, borderWidth: 1, borderColor: palette.border, gap: 8 }}>
+                      <Text style={{ color: palette.text, fontWeight: '800', fontSize: 13 }}>Pengaturan Permission Grup</Text>
+                      {(
+                        [
+                          ['perm_add_members', 'Tambah Anggota', ['everyone', 'admins', 'owner']],
+                          ['perm_edit_name', 'Ganti Nama Grup', ['everyone', 'admins', 'owner']],
+                          ['perm_edit_photo', 'Ganti Foto Grup', ['everyone', 'admins', 'owner']],
+                          ['perm_send_messages', 'Kirim Pesan', ['everyone', 'admins', 'owner']],
+                          ...(details?.my_member?.role === 'owner' ? [['perm_manage_members', 'Kelola Anggota', ['admins', 'owner']]] : []),
+                        ] as Array<[string, string, string[]]>
+                      ).map(([pk, pl, opts]) => {
+                        const curVal = details?.permissions?.[pk] || opts[0];
+                        return (
+                          <View key={pk} style={{ gap: 4 }}>
+                            <Text style={{ color: palette.muted, fontSize: 11.5, fontWeight: '600' }}>{pl}</Text>
+                            <View style={{ flexDirection: 'row', gap: 6 }}>
+                              {opts.map((ov) => {
+                                const active = curVal === ov;
+                                const lbl = ov === 'everyone' ? 'Semua' : ov === 'admins' ? 'Admin' : 'Owner';
+                                return (
+                                  <Pressable
+                                    key={ov}
+                                    onPress={() => saveGroupInfo({ [pk]: ov })}
+                                    style={{
+                                      flex: 1,
+                                      paddingVertical: 6,
+                                      borderRadius: 8,
+                                      alignItems: 'center',
+                                      backgroundColor: active ? palette.violet : palette.surface,
+                                      borderWidth: 1,
+                                      borderColor: active ? palette.violet : palette.border,
+                                    }}
+                                  >
+                                    <Text style={{ color: active ? '#FFF' : palette.text, fontSize: 11.5, fontWeight: '700' }}>{lbl}</Text>
+                                  </Pressable>
+                                );
+                              })}
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+
+                  {details?.my_permissions?.can_add_members && (
+                    <View style={{ padding: 12, borderRadius: 14, backgroundColor: palette.elevated, borderWidth: 1, borderColor: palette.border, gap: 8 }}>
+                      <Text style={{ color: palette.text, fontWeight: '800', fontSize: 13 }}>Tautan Undangan Grup</Text>
+                      {details?.conversation?.invite_code ? (
+                        <View style={{ gap: 6 }}>
+                          <Text selectable style={{ color: palette.muted, fontSize: 11.5 }}>
+                            {`${getSiteOrigin()}/messages/join/${details.conversation.invite_code}`}
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <Pressable
+                              onPress={() => Share.share({ message: `Gabung ke grup ${details.conversation.title || 'NUVORA'}: ${getSiteOrigin()}/messages/join/${details.conversation.invite_code}` })}
+                              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderRadius: 10, backgroundColor: palette.violetSoft }}
+                            >
+                              <Link2 size={14} color={palette.violet} />
+                              <Text style={{ color: palette.violet, fontWeight: '700', fontSize: 12 }}>Bagikan Link</Text>
+                            </Pressable>
+                            <Pressable
+                              onPress={() => manageInviteLink(true)}
+                              style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: palette.dangerSoft }}
+                            >
+                              <Text style={{ color: palette.danger, fontWeight: '700', fontSize: 12 }}>Cabut</Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                      ) : (
+                        <Pressable onPress={() => manageInviteLink(false)} style={{ paddingVertical: 9, borderRadius: 10, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, alignItems: 'center' }}>
+                          <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>Buat Tautan Undangan (7 Hari)</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  )}
+
+                  <View style={{ padding: 12, borderRadius: 14, backgroundColor: palette.elevated, borderWidth: 1, borderColor: palette.border, gap: 8 }}>
+                    <Text style={{ color: palette.text, fontWeight: '800', fontSize: 13 }}>
+                      Anggota ({(details?.members || []).length})
                     </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: palette.surface, borderRadius: 10, paddingHorizontal: 10 }}>
+                      <Search size={14} color={palette.muted} />
+                      <TextInput
+                        value={memberFilter}
+                        onChangeText={setMemberFilter}
+                        placeholder="Cari anggota grup..."
+                        placeholderTextColor={palette.muted}
+                        style={{ flex: 1, color: palette.text, paddingVertical: 7, fontSize: 12.5 }}
+                      />
+                    </View>
+                    {(details?.members || [])
+                      .filter((mb: any) => !memberFilter.trim() || `${mb.display_name} ${mb.username}`.toLowerCase().includes(memberFilter.trim().toLowerCase()))
+                      .map((mb: any) => (
+                        <View key={mb.user_id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border, gap: 8 }}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12.5 }} numberOfLines={1}>
+                              {mb.display_name} <Text style={{ color: palette.muted, fontWeight: '500' }}>({mb.role})</Text>
+                            </Text>
+                            <Text style={{ color: palette.muted, fontSize: 11 }}>@{mb.username}</Text>
+                          </View>
+                          {details?.my_permissions?.can_manage_members && mb.role !== 'owner' && mb.user_id !== user?.id && (
+                            <View style={{ flexDirection: 'row', gap: 6 }}>
+                              {details?.my_member?.role === 'owner' && (
+                                <Pressable
+                                  onPress={() => changeMemberRole(mb.user_id, mb.role === 'admin' ? 'member' : 'admin')}
+                                  style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: palette.violetSoft }}
+                                >
+                                  <Text style={{ color: palette.violet, fontSize: 11, fontWeight: '700' }}>
+                                    {mb.role === 'admin' ? 'Jadi Member' : 'Jadi Admin'}
+                                  </Text>
+                                </Pressable>
+                              )}
+                              <Pressable
+                                onPress={() => removeMemberFromGroup(mb.user_id, mb.display_name)}
+                                style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: palette.dangerSoft }}
+                              >
+                                <Text style={{ color: palette.danger, fontSize: 11, fontWeight: '700' }}>Hapus</Text>
+                              </Pressable>
+                            </View>
+                          )}
+                        </View>
+                      ))}
+
+                    {details?.my_permissions?.can_add_members && (
+                      <View style={{ marginTop: 4, gap: 6 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: palette.surface, borderRadius: 10, paddingHorizontal: 10 }}>
+                          <UserPlus size={14} color={palette.violet} />
+                          <TextInput
+                            value={inviteQuery}
+                            onChangeText={searchInvitable}
+                            placeholder="Cari @username untuk ditambah..."
+                            placeholderTextColor={palette.muted}
+                            style={{ flex: 1, color: palette.text, paddingVertical: 7, fontSize: 12.5 }}
+                          />
+                        </View>
+                        {inviteCandidates.slice(0, 6).map((u: any) => (
+                          <View key={u.user_id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 }}>
+                            <Text style={{ color: palette.text, fontSize: 12.5, flex: 1 }} numberOfLines={1}>
+                              {u.display_name} <Text style={{ color: palette.muted }}>@{u.username}</Text>
+                            </Text>
+                            <Pressable onPress={() => addMemberToGroup(u.user_id)} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: palette.violet }}>
+                              <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '700' }}>Tambah</Text>
+                            </Pressable>
+                          </View>
+                        ))}
+                      </View>
+                    )}
                   </View>
-                </View>
-                {['owner', 'admin', 'moderator'].includes(String(details?.my_member?.role || '')) ? (
+
+                  <View style={{ padding: 12, borderRadius: 14, backgroundColor: palette.elevated, borderWidth: 1, borderColor: palette.border }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                      <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: palette.violetSoft, alignItems: 'center', justifyContent: 'center' }}>
+                        <Music2 size={18} color={palette.violet} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: palette.text, fontWeight: '800', fontSize: 13 }}>NUVORA Music Bot</Text>
+                        <Text style={{ color: palette.muted, fontSize: 11 }}>
+                          {details?.music_bot_in_group || musicState?.bot_in_group
+                            ? 'Aktif di grup · Ketik !play <lagu> atau !help'
+                            : 'Belum ditambahkan ke grup ini'}
+                        </Text>
+                      </View>
+                    </View>
+                    {['owner', 'admin', 'moderator'].includes(String(details?.my_member?.role || '')) ? (
+                      <Pressable
+                        disabled={botActionBusy}
+                        onPress={() => toggleGroupMusicBot(details?.music_bot_in_group || musicState?.bot_in_group ? 'remove' : 'add')}
+                        style={{
+                          paddingVertical: 10,
+                          borderRadius: 10,
+                          alignItems: 'center',
+                          backgroundColor: details?.music_bot_in_group || musicState?.bot_in_group ? palette.dangerSoft : palette.violet,
+                          opacity: botActionBusy ? 0.6 : 1,
+                        }}
+                      >
+                        <Text style={{ color: details?.music_bot_in_group || musicState?.bot_in_group ? palette.danger : '#FFF', fontWeight: '800', fontSize: 12 }}>
+                          {details?.music_bot_in_group || musicState?.bot_in_group ? 'Keluarkan NUVORA Music Bot' : '+ Tambah NUVORA Music Bot'}
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      <Text style={{ color: palette.muted, fontSize: 11 }}>
+                        {details?.music_bot_in_group || musicState?.bot_in_group
+                          ? 'Ketik !play, !mute me, !unmute me, atau !help di chat grup.'
+                          : 'Hanya Admin/Moderator grup yang dapat menambahkan bot ini.'}
+                      </Text>
+                    )}
+                  </View>
+
                   <Pressable
-                    disabled={botActionBusy}
-                    onPress={() => toggleGroupMusicBot(details?.music_bot_in_group || musicState?.bot_in_group ? 'remove' : 'add')}
+                    onPress={leaveCurrentGroup}
+                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 12, backgroundColor: palette.dangerSoft }}
+                  >
+                    <LogOut size={15} color={palette.danger} />
+                    <Text style={{ color: palette.danger, fontWeight: '800', fontSize: 13 }}>Keluar dari Grup</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>Custom Chat Nickname (Lokal)</Text>
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+                <TextInput
+                  value={nickDraft}
+                  onChangeText={setNickDraft}
+                  placeholder="Nama panggilan khusus di chat ini..."
+                  placeholderTextColor={palette.muted}
+                  style={{ flex: 1, backgroundColor: palette.elevated, color: palette.text, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13 }}
+                />
+                <Pressable onPress={savePeerNickname} style={{ backgroundColor: palette.violet, paddingHorizontal: 14, borderRadius: 12, justifyContent: 'center' }}>
+                  <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }}>Simpan</Text>
+                </Pressable>
+              </View>
+
+              <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>Tema Gelembung Chat</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 10 }}>
+                {[
+                  ['default', 'Default'],
+                  ['midnight', 'Midnight'],
+                  ['mint_breeze', 'Mint'],
+                  ['kuromi_night', 'Kuromi'],
+                  ['winter_frost', 'Winter'],
+                  ['sunset_coral', 'Sunset'],
+                ].map(([pk, pl]) => (
+                  <Pressable
+                    key={pk}
+                    onPress={() => applyChatThemePreset(pk)}
                     style={{
-                      paddingVertical: 10,
-                      borderRadius: 10,
-                      alignItems: 'center',
-                      backgroundColor: details?.music_bot_in_group || musicState?.bot_in_group ? palette.dangerSoft : palette.violet,
-                      opacity: botActionBusy ? 0.6 : 1,
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      borderRadius: 99,
+                      backgroundColor: chatTheme.preset === pk ? palette.violetSoft : palette.elevated,
+                      borderWidth: 1,
+                      borderColor: chatTheme.preset === pk ? palette.violet : palette.border,
                     }}
                   >
-                    <Text style={{ color: details?.music_bot_in_group || musicState?.bot_in_group ? palette.danger : '#FFF', fontWeight: '800', fontSize: 12 }}>
-                      {details?.music_bot_in_group || musicState?.bot_in_group ? 'Keluarkan NUVORA Music Bot' : '+ Tambah NUVORA Music Bot'}
-                    </Text>
+                    <Text style={{ color: chatTheme.preset === pk ? palette.violet : palette.text, fontWeight: '700', fontSize: 12 }}>{pl}</Text>
                   </Pressable>
-                ) : (
-                  <Text style={{ color: palette.muted, fontSize: 11 }}>
-                    {details?.music_bot_in_group || musicState?.bot_in_group
-                      ? 'Ketik !play, !mute me, !unmute me, atau !help di chat grup.'
-                      : 'Hanya Admin/Moderator grup yang dapat menambahkan bot ini.'}
-                  </Text>
-                )}
+                ))}
+                <Pressable onPress={() => applyChatThemePreset('default', true)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99, backgroundColor: palette.dangerSoft }}>
+                  <Text style={{ color: palette.danger, fontWeight: '700', fontSize: 12 }}>Reset</Text>
+                </Pressable>
               </View>
-            )}
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
 
-      {/* Full-Screen Chat Image Viewer */}
-      <Modal visible={Boolean(viewerImg)} animationType="fade" transparent>
-        <View style={styles.lightbox}>
-          <Pressable onPress={() => setViewerImg(null)} style={styles.lightboxClose}>
-            <X size={24} color="#FFF" />
-          </Pressable>
-          {viewerImg ? (
-            <Image source={{ uri: viewerImg }} style={{ width: '96%', height: '82%' }} resizeMode="contain" />
-          ) : null}
-        </View>
+      {/* Long-Press Contextual Message Menu Sheet */}
+      <Modal visible={Boolean(ctxMsg)} animationType="fade" transparent onRequestClose={() => setCtxMsg(null)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(8,10,18,0.62)', justifyContent: 'flex-end', padding: 16 }} onPress={() => setCtxMsg(null)}>
+          {ctxMsg && (
+            <Pressable style={{ backgroundColor: palette.surface, borderRadius: 20, padding: 14, borderWidth: 1, borderColor: palette.border }} onPress={() => {}}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, paddingHorizontal: 8, backgroundColor: palette.elevated, borderRadius: 14, marginBottom: 10 }}>
+                {['👍', '❤️', '😂', '😮', '😢', '🔥'].map((em) => (
+                  <Pressable key={em} onPress={() => { const idTarget = ctxMsg.id; setCtxMsg(null); reactToMsg(idTarget, em); }} style={{ padding: 6 }}>
+                    <Text style={{ fontSize: 22 }}>{em}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Pressable onPress={() => { setEditingMsg(null); setReplyTo(ctxMsg); setCtxMsg(null); }} style={styles.ctxRow}>
+                <Reply size={17} color={palette.text} />
+                <Text style={[styles.ctxRowText, { color: palette.text }]}>Balas Pesan</Text>
+              </Pressable>
+
+              {Boolean(ctxMsg.body) && (
+                <Pressable onPress={() => { const txt = ctxMsg.body; setCtxMsg(null); Share.share({ message: txt }).catch(() => {}); }} style={styles.ctxRow}>
+                  <Copy size={17} color={palette.text} />
+                  <Text style={[styles.ctxRowText, { color: palette.text }]}>Salin / Bagikan Teks</Text>
+                </Pressable>
+              )}
+
+              <Pressable onPress={() => { const m = ctxMsg; setCtxMsg(null); openForwardPicker(m); }} style={styles.ctxRow}>
+                <Forward size={17} color={palette.text} />
+                <Text style={[styles.ctxRowText, { color: palette.text }]}>Teruskan Pesan</Text>
+              </Pressable>
+
+              {Boolean(ctxMsg.body) && ctxMsg.body.length > 220 && (
+                <Pressable onPress={() => { const m = ctxMsg; setCtxMsg(null); setReaderMsg(m); }} style={styles.ctxRow}>
+                  <BookOpen size={17} color={palette.text} />
+                  <Text style={[styles.ctxRowText, { color: palette.text }]}>Baca Mode Nyaman</Text>
+                </Pressable>
+              )}
+
+              <Pressable onPress={() => { const mid = ctxMsg.id; setCtxMsg(null); togglePinMsg(mid); }} style={styles.ctxRow}>
+                <Pin size={17} color={palette.text} />
+                <Text style={[styles.ctxRowText, { color: palette.text }]}>{ctxMsg.is_pinned ? 'Lepas Sematan' : 'Sematkan Pesan'}</Text>
+              </Pressable>
+
+              {ctxMsg.sender_id === user?.id && Boolean(ctxMsg.body.trim()) && (
+                <Pressable onPress={() => { setReplyTo(null); setEditingMsg(ctxMsg); setBody(ctxMsg.body); setCtxMsg(null); }} style={styles.ctxRow}>
+                  <Pencil size={17} color={palette.text} />
+                  <Text style={[styles.ctxRowText, { color: palette.text }]}>Edit Pesan</Text>
+                </Pressable>
+              )}
+
+              <Pressable onPress={() => { const m = ctxMsg; setCtxMsg(null); setDetailMsg(m); }} style={styles.ctxRow}>
+                <Info size={17} color={palette.text} />
+                <Text style={[styles.ctxRowText, { color: palette.text }]}>Detail Pesan</Text>
+              </Pressable>
+
+              {(ctxMsg.sender_id === user?.id || ['owner', 'admin', 'moderator'].includes(String(details?.my_member?.role || ''))) && (
+                <Pressable onPress={() => { const m = ctxMsg; setCtxMsg(null); deleteMsg(m); }} style={styles.ctxRow}>
+                  <Trash2 size={17} color={palette.danger} />
+                  <Text style={[styles.ctxRowText, { color: palette.danger }]}>Hapus Pesan</Text>
+                </Pressable>
+              )}
+            </Pressable>
+          )}
+        </Pressable>
       </Modal>
+
+      {/* Comfortable Long-Message Reader Modal */}
+      <Modal visible={Boolean(readerMsg)} animationType="slide" transparent onRequestClose={() => setReaderMsg(null)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(8,10,18,0.72)', justifyContent: 'flex-end' }} onPress={() => setReaderMsg(null)}>
+          {readerMsg && (
+            <Pressable style={{ backgroundColor: palette.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, maxHeight: '80%' }} onPress={() => {}}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <Text style={{ color: palette.text, fontWeight: '800', fontSize: 15 }}>{readerMsg.sender_nickname || readerMsg.display_name}</Text>
+                <Pressable onPress={() => setReaderMsg(null)} hitSlop={8}><X size={20} color={palette.muted} /></Pressable>
+              </View>
+              <ScrollView style={{ maxHeight: 420 }}>
+                <Text selectable style={{ color: palette.text, fontSize: 15.5, lineHeight: 24 }}>{readerMsg.body}</Text>
+              </ScrollView>
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 12 }}>{readerMsg.created_at}</Text>
+            </Pressable>
+          )}
+        </Pressable>
+      </Modal>
+
+      {/* Message Detail Modal */}
+      <Modal visible={Boolean(detailMsg)} animationType="fade" transparent onRequestClose={() => setDetailMsg(null)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(8,10,18,0.68)', justifyContent: 'center', padding: 24 }} onPress={() => setDetailMsg(null)}>
+          {detailMsg && (
+            <Pressable style={{ backgroundColor: palette.surface, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: palette.border, gap: 8 }} onPress={() => {}}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={{ color: palette.text, fontWeight: '800', fontSize: 15 }}>Detail Pesan</Text>
+                <Pressable onPress={() => setDetailMsg(null)} hitSlop={8}><X size={18} color={palette.muted} /></Pressable>
+              </View>
+              <Text style={{ color: palette.muted, fontSize: 13 }}>Pengirim: <Text style={{ color: palette.text, fontWeight: '700' }}>{detailMsg.sender_nickname || detailMsg.display_name}</Text></Text>
+              <Text style={{ color: palette.muted, fontSize: 13 }}>Waktu: <Text style={{ color: palette.text }}>{detailMsg.created_at}</Text></Text>
+              <Text style={{ color: palette.muted, fontSize: 13 }}>
+                Status: <Text style={{ color: palette.text }}>{detailMsg.sender_id === user?.id ? (detailMsg.is_read ? 'Sudah dibaca ✓✓' : 'Terkirim ✓') : 'Diterima'}{detailMsg.is_edited ? ' · Diedit' : ''}</Text>
+              </Text>
+              {Boolean(detailMsg.body) && (
+                <Text selectable style={{ color: palette.text, fontSize: 13.5, marginTop: 4, padding: 10, borderRadius: 10, backgroundColor: palette.elevated }}>{detailMsg.body}</Text>
+              )}
+            </Pressable>
+          )}
+        </Pressable>
+      </Modal>
+
+      {/* Forward Message Conversation Picker Modal */}
+      <Modal visible={Boolean(forwardMsg)} animationType="slide" transparent onRequestClose={() => setForwardMsg(null)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(8,10,18,0.72)', justifyContent: 'flex-end' }} onPress={() => setForwardMsg(null)}>
+          <Pressable style={{ backgroundColor: palette.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, maxHeight: '70%' }} onPress={() => {}}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 15 }}>Teruskan ke Percakapan</Text>
+              <Pressable onPress={() => setForwardMsg(null)} hitSlop={8}><X size={20} color={palette.muted} /></Pressable>
+            </View>
+            <ScrollView>
+              {forwardConvs.map((cv: any) => (
+                <Pressable key={cv.id} onPress={() => executeForward(cv.id)} style={{ paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border }}>
+                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>{cv.display_title}</Text>
+                  <Text style={{ color: palette.muted, fontSize: 12 }}>{cv.type === 'group' ? 'Grup' : 'Pesan Langsung'}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Premium Full-Screen Blur Image Preview with Pinch / Double-Tap / Drag Zoom */}
+      <ZoomImageModal uri={viewerImg} onClose={() => setViewerImg(null)} />
     </KeyboardAvoidingView>
   );
 }
@@ -1156,6 +1669,6 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingTop: 8, borderTopWidth: 1 },
   input: { flex: 1, borderRadius: 22, borderWidth: 1, paddingHorizontal: 15, paddingVertical: 10, fontSize: 15, minHeight: 44, maxHeight: 110 },
   iconBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  lightbox: { flex: 1, backgroundColor: 'rgba(4,6,12,0.95)', alignItems: 'center', justifyContent: 'center' },
-  lightboxClose: { position: 'absolute', top: 48, right: 20, width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
+  ctxRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10 },
+  ctxRowText: { fontSize: 14.5, fontWeight: '600' },
 });
