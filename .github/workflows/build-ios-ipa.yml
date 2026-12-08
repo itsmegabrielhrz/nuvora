@@ -16,9 +16,9 @@ on:
         required: false
         default: ''
       release_version:
-        description: 'Nama versi untuk GitHub Release (contoh: KuroFrost 2.0) â€” kosongkan jika hanya simpan Artifact'
+        description: 'Versi rilis: auto = otomatis naik (KuroFrost 2.9 -> 3.0 -> 3.1 ...), atau isi manual (mis. KuroFrost 2.9), atau none untuk artifact saja'
         required: false
-        default: 'KuroFrost 2.0'
+        default: 'auto'
 
 permissions:
   contents: write
@@ -37,53 +37,102 @@ jobs:
 
       - name: Resolve Version, API URL & Artifact Name
         id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_BASE_URL: ${{ inputs.nuvora_url }}
+          INPUT_UPDATE_URL: ${{ inputs.update_check_url }}
+          INPUT_RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          BASE_URL="${{ inputs.nuvora_url }}"
-          if [ -z "$BASE_URL" ]; then BASE_URL="https://mierunai.dev"; fi
-          BASE_URL="${BASE_URL%/}"
-          API_URL="${BASE_URL}/api/v1"
+          node - <<'NODE'
+          const fs = require('fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
 
-          UPDATE_URL="${{ inputs.update_check_url }}"
-          if [ -z "$UPDATE_URL" ]; then UPDATE_URL="https://dash.mierunai.dev/api/nuvora.php"; fi
+          function parseVer(raw, fallbackCodename = 'KuroFrost') {
+            const s = String(raw || '').trim().replace(/(\d),(\d)/g, '$1.$2').replace(/\s+/g, ' ');
+            let codename = fallbackCodename;
+            let major = 2, minor = 9, patch = 0, valid = false;
+            const m1 = s.match(/^([A-Za-z][A-Za-z0-9]*(?:\s+[A-Za-z][A-Za-z0-9]*)?)[\s\-_]+v?(\d+)\.(\d+)(?:\.(\d+))?$/);
+            const m2 = s.match(/^v?(\d+)\.(\d+)(?:\.(\d+))?$/i);
+            const m3 = s.match(/(\d+)\.(\d+)(?:\.(\d+))?/);
+            if (m1) {
+              if (!/^(v|nuvora)$/i.test(m1[1].trim())) codename = m1[1].trim();
+              major = parseInt(m1[2], 10); minor = parseInt(m1[3], 10); patch = parseInt(m1[4] || '0', 10); valid = true;
+            } else if (m2) {
+              major = parseInt(m2[1], 10); minor = parseInt(m2[2], 10); patch = parseInt(m2[3] || '0', 10); valid = true;
+            } else if (m3) {
+              major = parseInt(m3[1], 10); minor = parseInt(m3[2], 10); patch = parseInt(m3[3] || '0', 10); valid = true;
+            }
+            const shortNum = patch > 0 ? `${major}.${minor}.${patch}` : `${major}.${minor}`;
+            const semver = `${major}.${minor}.${patch}`;
+            const code = major * 10000 + minor * 100 + patch;
+            const display = codename ? `${codename} ${shortNum}` : shortNum;
+            const safePrefix = codename.replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '');
+            const tag = safePrefix ? `${safePrefix}-${shortNum}` : `v${semver}`;
+            return { valid, codename, major, minor, patch, shortNum, semver, code, display, tag };
+          }
 
-          REL_VER="${{ inputs.release_version }}"
-          PUBLISH="false"
-          if [ -n "$REL_VER" ]; then
-            VERSION="$REL_VER"
-            PUBLISH="true"
-          else
-            VERSION=$(node -p "require('./package.json').nuvoraVersionName || require('./app.json').expo?.extra?.versionName || require('./package.json').version")
-          fi
+          function nextVer(parsed) {
+            let major = parsed.major;
+            let minor = parsed.minor + 1;
+            if (minor >= 10) { major += 1; minor = 0; }
+            return parseVer(`${parsed.codename || 'KuroFrost'} ${major}.${minor}`, parsed.codename || 'KuroFrost');
+          }
 
-          IS_NUMERIC=$(node -e "const v=process.argv[1].replace(/^v(?=\d)/i,''); console.log(/^\d+\.\d+/.test(v) ? '1' : '0');" "$VERSION")
-          if [ "$IS_NUMERIC" = "1" ]; then
-            VERSION="${VERSION#v}"
-            EXPO_SEMVER="$VERSION"
-            SAFE_TAG="v${VERSION}"
-            IPA_NAME="NUVORA-v${VERSION}-unsigned.ipa"
-            TAG_NAME="${SAFE_TAG}"
-            RELEASE_TITLE="NUVORA v${VERSION}"
-          else
-            EXPO_SEMVER=$(node -p "require('./package.json').version || '2.2.0'")
-            SAFE_TAG=$(node -e "const s=process.argv[1].trim().replace(/\s+/g,'-').replace(/[^A-Za-z0-9._-]/g,''); console.log(s || 'KuroFrost-2.0');" "$VERSION")
-            IPA_NAME="NUVORA-${SAFE_TAG}-unsigned.ipa"
-            TAG_NAME="${SAFE_TAG}"
-            RELEASE_TITLE="NUVORA ${VERSION}"
-          fi
+          async function fetchLatestReleaseTag() {
+            const repo = process.env.GITHUB_REPOSITORY;
+            if (!repo) return '';
+            const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'NuvoraBuildCI' };
+            if (process.env.GH_TOKEN) headers.Authorization = `Bearer ${process.env.GH_TOKEN}`;
+            try {
+              const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=1`, { headers });
+              if (!res.ok) return '';
+              const list = await res.json();
+              return Array.isArray(list) && list[0] ? String(list[0].tag_name || list[0].name || '') : '';
+            } catch {
+              return '';
+            }
+          }
 
-          BUILD_NUMBER="${GITHUB_RUN_NUMBER:-1}"
+          (async () => {
+            const baseUrl = (process.env.INPUT_BASE_URL || 'https://mierunai.dev').replace(/\/+$/, '');
+            const apiUrl = `${baseUrl}/api/v1`;
+            const updateUrl = process.env.INPUT_UPDATE_URL || 'https://dash.mierunai.dev/api/nuvora.php';
+            const baseline = parseVer(pkg.nuvoraVersionName || cfg.expo?.extra?.versionName || pkg.version || 'KuroFrost 2.9');
+            const rawInput = String(process.env.INPUT_RELEASE_VERSION || '').trim();
 
-          echo "api_url=${API_URL}" >> "$GITHUB_OUTPUT"
-          echo "update_url=${UPDATE_URL}" >> "$GITHUB_OUTPUT"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "expo_semver=${EXPO_SEMVER}" >> "$GITHUB_OUTPUT"
-          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
-          echo "ipa_name=${IPA_NAME}" >> "$GITHUB_OUTPUT"
-          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
-          echo "release_title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
-          echo "publish=${PUBLISH}" >> "$GITHUB_OUTPUT"
+            let resolved = baseline;
+            let publish = false;
+            if (rawInput.toLowerCase() === 'none') {
+              publish = false;
+            } else if (rawInput === '' || rawInput.toLowerCase() === 'auto') {
+              const latestTag = await fetchLatestReleaseTag();
+              const latestParsed = latestTag ? parseVer(latestTag, baseline.codename) : { valid: false, code: 0 };
+              resolved = (latestParsed.valid && latestParsed.code >= baseline.code) ? nextVer(latestParsed) : baseline;
+              publish = true;
+            } else {
+              resolved = parseVer(rawInput, baseline.codename);
+              publish = true;
+            }
 
-          echo "Building ${IPA_NAME} (codename=${VERSION}, semver=${EXPO_SEMVER}, build=${BUILD_NUMBER}, publish=${PUBLISH})"
+            const ipaName = `NUVORA-${resolved.tag}-unsigned.ipa`;
+            const releaseTitle = `NUVORA ${resolved.display}`;
+            const buildNumber = String(resolved.code);
+            const outLines = [
+              `api_url=${apiUrl}`,
+              `update_url=${updateUrl}`,
+              `version=${resolved.display}`,
+              `expo_semver=${resolved.semver}`,
+              `build_number=${buildNumber}`,
+              `ipa_name=${ipaName}`,
+              `tag_name=${resolved.tag}`,
+              `release_title=${releaseTitle}`,
+              `publish=${publish ? 'true' : 'false'}`,
+            ];
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, outLines.join('\n') + '\n');
+            console.log(`Building ${ipaName} (codename=${resolved.display}, semver=${resolved.semver}, build=${buildNumber}, publish=${publish})`);
+          })();
+          NODE
 
       - name: Sync app.json for Unsigned iOS Sideload Build
         env:
@@ -96,7 +145,7 @@ jobs:
           node -e "
             const fs = require('fs');
             const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-            cfg.expo.version = process.env.BUILD_EXPO_SEMVER || '2.2.0';
+            cfg.expo.version = process.env.BUILD_EXPO_SEMVER || '2.9.0';
             cfg.expo.jsEngine = 'hermes';
             cfg.expo.ios = cfg.expo.ios || {};
             cfg.expo.ios.buildNumber = String(process.env.BUILD_NUMBER || '1');
@@ -105,7 +154,7 @@ jobs:
             // Remove paid-only entitlements (Associated Domains) so Free Apple ID sideloaders (AltStore/SideStore/Sideloadly) sign smoothly
             delete cfg.expo.ios.associatedDomains;
             cfg.expo.extra = cfg.expo.extra || {};
-            cfg.expo.extra.versionName = process.env.BUILD_VERSION || 'KuroFrost 2.0';
+            cfg.expo.extra.versionName = process.env.BUILD_VERSION || 'KuroFrost 2.9';
             cfg.expo.extra.apiUrl = process.env.BUILD_API_URL;
             cfg.expo.extra.updateUrl = process.env.BUILD_UPDATE_URL;
             fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2) + '\n');
