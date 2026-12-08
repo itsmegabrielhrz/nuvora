@@ -29,9 +29,9 @@ on:
           - 'arm64-v8a,armeabi-v7a'
           - 'all'
       release_version:
-        description: 'Nama versi unik untuk GitHub Release (contoh: KuroFrost, StarPulse) — kosongkan jika hanya build biasa'
+        description: 'Versi rilis: auto = otomatis naik (KuroFrost 2.9 -> 3.0 -> 3.1 ... 3.9 -> 4.0), atau isi manual (mis. KuroFrost 2.9), atau none untuk build artifact saja'
         required: false
-        default: 'KuroFrost'
+        default: 'auto'
 
 permissions:
   contents: write
@@ -56,84 +56,163 @@ jobs:
 
       - name: Resolve Version, API URL & Update URL
         id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_BASE_URL: ${{ inputs.nuvora_url }}
+          INPUT_UPDATE_URL: ${{ inputs.update_check_url }}
+          INPUT_TARGET_ABI: ${{ inputs.target_abi }}
+          INPUT_RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          BASE_URL="${{ inputs.nuvora_url }}"
-          if [ -z "$BASE_URL" ]; then BASE_URL="https://mierunai.dev"; fi
-          BASE_URL="${BASE_URL%/}"
-          API_URL="${BASE_URL}/api/v1"
+          node - <<'NODE'
+          const fs = require('fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
 
-          UPDATE_URL="${{ inputs.update_check_url }}"
-          if [ -z "$UPDATE_URL" ]; then UPDATE_URL="https://dash.mierunai.dev/api/nuvora.php"; fi
+          function parseVer(raw, fallbackCodename = 'KuroFrost') {
+            const s = String(raw || '').trim().replace(/(\d),(\d)/g, '$1.$2').replace(/\s+/g, ' ');
+            let codename = fallbackCodename;
+            let major = 2, minor = 9, patch = 0, valid = false;
+            const m1 = s.match(/^([A-Za-z][A-Za-z0-9]*(?:\s+[A-Za-z][A-Za-z0-9]*)?)[\s\-_]+v?(\d+)\.(\d+)(?:\.(\d+))?$/);
+            const m2 = s.match(/^v?(\d+)\.(\d+)(?:\.(\d+))?$/i);
+            const m3 = s.match(/(\d+)\.(\d+)(?:\.(\d+))?/);
+            if (m1) {
+              if (!/^(v|nuvora)$/i.test(m1[1].trim())) codename = m1[1].trim();
+              major = parseInt(m1[2], 10); minor = parseInt(m1[3], 10); patch = parseInt(m1[4] || '0', 10); valid = true;
+            } else if (m2) {
+              major = parseInt(m2[1], 10); minor = parseInt(m2[2], 10); patch = parseInt(m2[3] || '0', 10); valid = true;
+            } else if (m3) {
+              major = parseInt(m3[1], 10); minor = parseInt(m3[2], 10); patch = parseInt(m3[3] || '0', 10); valid = true;
+            }
+            const shortNum = patch > 0 ? `${major}.${minor}.${patch}` : `${major}.${minor}`;
+            const semver = `${major}.${minor}.${patch}`;
+            const code = major * 10000 + minor * 100 + patch;
+            const display = codename ? `${codename} ${shortNum}` : shortNum;
+            const safePrefix = codename.replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '');
+            const tag = safePrefix ? `${safePrefix}-${shortNum}` : `v${semver}`;
+            return { valid, codename, major, minor, patch, shortNum, semver, code, display, tag };
+          }
 
-          TARGET_ABI="${{ inputs.target_abi }}"
-          if [ -z "$TARGET_ABI" ]; then TARGET_ABI="arm64-v8a"; fi
+          function nextVer(parsed) {
+            let major = parsed.major;
+            let minor = parsed.minor + 1;
+            if (minor >= 10) { major += 1; minor = 0; }
+            return parseVer(`${parsed.codename || 'KuroFrost'} ${major}.${minor}`, parsed.codename || 'KuroFrost');
+          }
 
-          REL_VER="${{ inputs.release_version }}"
-          PUBLISH="false"
-          if [ -n "$REL_VER" ]; then
-            VERSION="$REL_VER"
-            PUBLISH="true"
-          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/}"
-            PUBLISH="true"
-          else
-            VERSION=$(node -p "require('./package.json').nuvoraVersionName || require('./app.json').expo?.extra?.versionName || require('./package.json').version")
-          fi
+          async function fetchLatestReleaseTag() {
+            const repo = process.env.GITHUB_REPOSITORY;
+            if (!repo) return '';
+            const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'NuvoraBuildCI' };
+            if (process.env.GH_TOKEN) headers.Authorization = `Bearer ${process.env.GH_TOKEN}`;
+            try {
+              const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=1`, { headers });
+              if (!res.ok) return '';
+              const list = await res.json();
+              return Array.isArray(list) && list[0] ? String(list[0].tag_name || list[0].name || '') : '';
+            } catch {
+              return '';
+            }
+          }
 
-          # Strip leading v ONLY if numeric semver (e.g. v1.9.0 -> 1.9.0), preserve unique codenames (e.g. KuroFrost)
-          IS_NUMERIC=$(node -e "const v=process.argv[1].replace(/^v(?=\d)/i,''); console.log(/^\d+\.\d+/.test(v) ? '1' : '0');" "$VERSION")
-          if [ "$IS_NUMERIC" = "1" ]; then
-            VERSION="${VERSION#v}"
-            EXPO_SEMVER="$VERSION"
-            VERSION_CODE=$(node -e "const p=process.argv[1].split('.').map(n=>parseInt(n,10)||0); console.log((p[0]||1)*10000 + (p[1]||0)*100 + (p[2]||0));" "$VERSION")
-            APK_NAME="NUVORA-v${VERSION}.apk"
-            TAG_NAME="v${VERSION}"
-            RELEASE_TITLE="NUVORA v${VERSION}"
-          else
-            EXPO_SEMVER=$(node -p "require('./package.json').version || '2.0.0'")
-            VERSION_CODE=$(node -e "const base=Number(require('./app.json').expo?.android?.versionCode || 20000); const run=parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10) || 0; console.log(base + run);")
-            APK_NAME="NUVORA-${VERSION}.apk"
-            TAG_NAME="${VERSION}"
-            RELEASE_TITLE="NUVORA ${VERSION}"
-          fi
+          (async () => {
+            const baseUrl = (process.env.INPUT_BASE_URL || 'https://mierunai.dev').replace(/\/+$/, '');
+            const apiUrl = `${baseUrl}/api/v1`;
+            const updateUrl = process.env.INPUT_UPDATE_URL || 'https://dash.mierunai.dev/api/nuvora.php';
+            const targetAbi = process.env.INPUT_TARGET_ABI || 'arm64-v8a';
+            const baseline = parseVer(pkg.nuvoraVersionName || cfg.expo?.extra?.versionName || pkg.version || 'KuroFrost 2.9');
+            const rawInput = String(process.env.INPUT_RELEASE_VERSION || '').trim();
+            const ref = String(process.env.GITHUB_REF || '');
 
-          echo "api_url=${API_URL}" >> $GITHUB_OUTPUT
-          echo "update_url=${UPDATE_URL}" >> $GITHUB_OUTPUT
-          echo "target_abi=${TARGET_ABI}" >> $GITHUB_OUTPUT
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "expo_semver=${EXPO_SEMVER}" >> $GITHUB_OUTPUT
-          echo "version_code=${VERSION_CODE}" >> $GITHUB_OUTPUT
-          echo "apk_name=${APK_NAME}" >> $GITHUB_OUTPUT
-          echo "tag_name=${TAG_NAME}" >> $GITHUB_OUTPUT
-          echo "release_title=${RELEASE_TITLE}" >> $GITHUB_OUTPUT
-          echo "publish=${PUBLISH}" >> $GITHUB_OUTPUT
+            let resolved = baseline;
+            let publish = false;
 
-          echo "Building ${APK_NAME} (codename=${VERSION}, semver=${EXPO_SEMVER}, versionCode=${VERSION_CODE}, abi=${TARGET_ABI}, publish=${PUBLISH})"
+            if (ref.startsWith('refs/tags/')) {
+              resolved = parseVer(ref.slice('refs/tags/'.length), baseline.codename);
+              publish = true;
+            } else if (rawInput.toLowerCase() === 'none') {
+              resolved = baseline;
+              publish = false;
+            } else if (rawInput === '' || rawInput.toLowerCase() === 'auto') {
+              const latestTag = await fetchLatestReleaseTag();
+              const latestParsed = latestTag ? parseVer(latestTag, baseline.codename) : { valid: false, code: 0 };
+              if (latestParsed.valid && latestParsed.code >= baseline.code) {
+                resolved = nextVer(latestParsed);
+              } else {
+                resolved = baseline;
+              }
+              publish = true;
+            } else {
+              resolved = parseVer(rawInput, baseline.codename);
+              publish = true;
+            }
 
-      - name: Sync app.json with Version & URLs
+            const apkName = `NUVORA-${resolved.tag}.apk`;
+            const releaseTitle = `NUVORA ${resolved.display}`;
+            const outLines = [
+              `api_url=${apiUrl}`,
+              `update_url=${updateUrl}`,
+              `target_abi=${targetAbi}`,
+              `version=${resolved.display}`,
+              `expo_semver=${resolved.semver}`,
+              `version_code=${resolved.code}`,
+              `apk_name=${apkName}`,
+              `tag_name=${resolved.tag}`,
+              `release_title=${releaseTitle}`,
+              `publish=${publish ? 'true' : 'false'}`,
+            ];
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, outLines.join('\n') + '\n');
+            console.log(`Building ${apkName} (codename=${resolved.display}, tag=${resolved.tag}, semver=${resolved.semver}, versionCode=${resolved.code}, abi=${targetAbi}, publish=${publish})`);
+          })();
+          NODE
+
+      - name: Sync app.json with Version, URLs & Firebase Push Config
         env:
           BUILD_VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_TAG_NAME: ${{ steps.meta.outputs.tag_name }}
           BUILD_EXPO_SEMVER: ${{ steps.meta.outputs.expo_semver }}
           BUILD_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
           BUILD_API_URL: ${{ steps.meta.outputs.api_url }}
           BUILD_UPDATE_URL: ${{ steps.meta.outputs.update_url }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
         run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            if echo "$GOOGLE_SERVICES_JSON" | grep -q '"project_info"'; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+            else
+              printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > google-services.json
+            fi
+            echo "Injected google-services.json from GitHub Secret (Firebase FCM enabled)"
+          fi
           node -e "
             const fs = require('fs');
             const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-            cfg.expo.version = process.env.BUILD_EXPO_SEMVER || '2.0.0';
+            const parsedCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 20900;
+            cfg.expo.version = process.env.BUILD_EXPO_SEMVER || '2.9.0';
             cfg.expo.jsEngine = 'hermes';
             cfg.expo.android = cfg.expo.android || {};
-            cfg.expo.android.versionCode = parseInt(process.env.BUILD_VERSION_CODE, 10) || 20000;
+            cfg.expo.android.versionCode = parsedCode;
+            if (fs.existsSync('google-services.json')) {
+              cfg.expo.android.googleServicesFile = './google-services.json';
+            }
             cfg.expo.extra = cfg.expo.extra || {};
-            cfg.expo.extra.versionName = process.env.BUILD_VERSION || 'KuroFrost';
+            cfg.expo.extra.versionName = process.env.BUILD_VERSION || 'KuroFrost 2.9';
+            cfg.expo.extra.releaseTag = process.env.BUILD_TAG_NAME || '';
+            cfg.expo.extra.versionCode = parsedCode;
             cfg.expo.extra.apiUrl = process.env.BUILD_API_URL;
             cfg.expo.extra.updateUrl = process.env.BUILD_UPDATE_URL;
+            if (process.env.EAS_PROJECT_ID) {
+              cfg.expo.extra.eas = cfg.expo.extra.eas || {};
+              cfg.expo.extra.eas.projectId = process.env.EAS_PROJECT_ID;
+            }
             fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2) + '\n');
           "
 
       - name: Install npm dependencies
         run: npm install --legacy-peer-deps
+
+      - name: TypeScript Typecheck
+        run: npm run typecheck
 
       - name: Verify JS Bundle (Expo Export Check)
         env:
@@ -181,7 +260,7 @@ jobs:
             const bgPath = 'android/app/build.gradle';
             let bg = fs.readFileSync(bgPath, 'utf8');
 
-            // Set Android APK versionName to unique codename (e.g. KuroFrost)
+            // Set Android APK versionName to unique codename (e.g. KuroFrost 1.1)
             if (process.env.BUILD_VERSION) {
               const safeVer = process.env.BUILD_VERSION.replace(/\"/g, '');
               bg = bg.replace(/versionName\s+\"[^\"]+\"/, 'versionName \"' + safeVer + '\"');
@@ -240,9 +319,13 @@ jobs:
               '-keep class com.facebook.animated.** { *; }',
               '-keep class com.horcrux.svg.** { *; }',
               '-keep class com.swmansion.** { *; }',
+              '-keep class com.reactnativecommunity.webview.** { *; }',
               '-keep class androidx.camera.** { *; }',
               '-keep class com.google.android.exoplayer2.** { *; }',
               '-keep class androidx.media3.** { *; }',
+              '-keep class com.google.firebase.** { *; }',
+              '-keep class com.google.android.gms.** { *; }',
+              '-dontwarn com.google.firebase.**',
               '-dontwarn okhttp3.**',
               '-dontwarn okio.**',
               '-dontwarn expo.modules.**',
@@ -287,20 +370,17 @@ jobs:
           make_latest: true
           body: |
             <!-- version_code: ${{ steps.meta.outputs.version_code }} -->
-            ### ${{ steps.meta.outputs.release_title }} (Edisi Khusus — Native Android APK)
-            - Sistem penamaan versi unik per rilis (**${{ steps.meta.outputs.version }}**)
-            - **12 Tema + Interactive Draggable Shimeji** (Gratis: Cartoon Dark, Winter, Cyber, Cartoon, Mochi Neko · Eksklusif Plus/Pro: **Kuromi Real Sprite**, Cinnamoroll, Pikachu, Miku Teal) — bisa berjalan, melompat, merespons tap, dan digeser ke seluruh layar!
-            - **Display Name Animation Effects** (Shimmer, Bounce, Glow, Rainbow, Float, Glitch) di seluruh aplikasi
-            - **Saklar ON/OFF** individual untuk Interactive Shimeji, Emoji Burst FX, dan Animasi Nama di Pengaturan
-            - **Direct In-App Auto-Update**: download APK dengan progres % langsung di dalam aplikasi lalu buka Package Installer Android otomatis
-            - **Notifikasi Real-Time Background**: sinkronisasi background OS + channel prioritas tinggi (`nuvora-realtime`) + Expo Push
-            - **Buat Status Langsung dari Halaman Profil** + perbaikan opsi **Hapus Reel** untuk pemilik & Admin/Moderator
+            ### ${{ steps.meta.outputs.release_title }} (Native Android APK — v${{ steps.meta.outputs.expo_semver }})
+            - Rilis **${{ steps.meta.outputs.version }}** (auto-increment deterministik `2.9 -> 3.0 -> 3.1 ...`)
+            - **Bot Curhat "Teman Cerita" (Gemini AI)** tersemat langsung di Messenger dengan mode Dengarkan, Pahami, Cari Solusi, Ringkas, dan opsi simpan riwayat lokal
+            - **Admin Panel Mobile**: sinkronisasi **OG Image (Global)** & **Auto-Follow Target Username** untuk akun baru dan hasil generate
+            - **Profil, Identity Studio, 12 Tema + Multi-Shimeji, Direct In-App Auto-Update & Push Real-Time**
           files: |
             release-out/${{ steps.meta.outputs.apk_name }}
 
       - name: Upload Backup Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NUVORA-${{ steps.meta.outputs.version }}-apk
+          name: NUVORA-${{ steps.meta.outputs.tag_name }}-apk
           path: release-out/${{ steps.meta.outputs.apk_name }}
           retention-days: 14

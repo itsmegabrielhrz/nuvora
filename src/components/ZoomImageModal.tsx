@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { RotateCcw, X } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface Props {
   uri: string | null;
@@ -20,6 +21,7 @@ interface Props {
 const { width: WIN_W, height: WIN_H } = Dimensions.get('window');
 
 export function ZoomImageModal({ uri, onClose }: Props) {
+  const insets = useSafeAreaInsets();
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const txAnim = useRef(new Animated.Value(0)).current;
   const tyAnim = useRef(new Animated.Value(0)).current;
@@ -34,6 +36,9 @@ export function ZoomImageModal({ uri, onClose }: Props) {
   const startTy = useRef(0);
   const pinchStartDist = useRef(0);
   const lastTapMs = useRef(0);
+  const lastPctStep = useRef(100);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const [zoomPct, setZoomPct] = useState(100);
 
@@ -133,7 +138,12 @@ export function ZoomImageModal({ uri, onClose }: Props) {
             const nextScale = Math.max(1, Math.min(4, startScale.current * (dist / pinchStartDist.current)));
             scaleVal.current = nextScale;
             scaleAnim.setValue(nextScale);
-            setZoomPct(Math.round(nextScale * 100));
+            // Throttle React state updates to 5% increments to avoid 60/120fps tree re-renders while pinching
+            const stepped = Math.round((nextScale * 100) / 5) * 5;
+            if (stepped !== lastPctStep.current) {
+              lastPctStep.current = stepped;
+              setZoomPct(stepped);
+            }
             const clamped = clampPan(txVal.current, tyVal.current, nextScale);
             txVal.current = clamped.x;
             tyVal.current = clamped.y;
@@ -145,9 +155,38 @@ export function ZoomImageModal({ uri, onClose }: Props) {
             tyVal.current = clamped.y;
             txAnim.setValue(clamped.x);
             tyAnim.setValue(clamped.y);
+          } else if (Math.abs(gs.dy) > 8 && Math.abs(gs.dy) > Math.abs(gs.dx) * 1.3) {
+            // Smooth GPU swipe-to-dismiss feedback at 1x zoom
+            tyVal.current = gs.dy;
+            tyAnim.setValue(gs.dy);
+            const alpha = Math.max(0.35, 1 - Math.abs(gs.dy) / 360);
+            fadeAnim.setValue(alpha);
           }
         },
-        onPanResponderRelease: () => {
+        onPanResponderRelease: (_, gs) => {
+          pinchStartDist.current = 0;
+          if (scaleVal.current <= 1.05 && (Math.abs(gs.dy) > 110 || (Math.abs(gs.vy) > 0.7 && Math.abs(gs.dy) > 45))) {
+            onCloseRef.current();
+            return;
+          }
+          if (scaleVal.current <= 1.05 && Math.abs(tyVal.current) > 0) {
+            tyVal.current = 0;
+            Animated.parallel([
+              Animated.spring(tyAnim, { toValue: 0, useNativeDriver: true, speed: 26, bounciness: 0 }),
+              Animated.timing(fadeAnim, { toValue: 1, duration: 140, useNativeDriver: true }),
+            ]).start();
+            return;
+          }
+          const exactPct = Math.round(scaleVal.current * 100);
+          if (exactPct !== lastPctStep.current) {
+            lastPctStep.current = exactPct;
+            setZoomPct(exactPct);
+          }
+          if (scaleVal.current < 1.06) {
+            resetZoom(true);
+          }
+        },
+        onPanResponderTerminate: () => {
           pinchStartDist.current = 0;
           if (scaleVal.current < 1.06) {
             resetZoom(true);
@@ -166,18 +205,18 @@ export function ZoomImageModal({ uri, onClose }: Props) {
         ) : null}
         <View style={styles.scrim} />
 
-        <View style={styles.topBar}>
+        <View style={[styles.topBar, { top: Math.max(18, insets.top + 10) }]}>
           <View style={styles.pill}>
             <Text style={styles.pillText}>{zoomPct}%</Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             {zoomPct > 105 && (
-              <Pressable onPress={() => resetZoom(true)} style={styles.ctrlBtn} accessibilityLabel="Reset zoom">
+              <Pressable onPress={() => resetZoom(true)} hitSlop={8} style={styles.ctrlBtn} accessibilityLabel="Reset zoom">
                 <RotateCcw size={18} color="#FFF" />
                 <Text style={styles.ctrlLabel}>Reset</Text>
               </Pressable>
             )}
-            <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel="Tutup preview gambar">
+            <Pressable onPress={onClose} hitSlop={8} style={styles.closeBtn} accessibilityLabel="Tutup preview gambar">
               <X size={22} color="#FFF" />
             </Pressable>
           </View>
@@ -199,7 +238,9 @@ export function ZoomImageModal({ uri, onClose }: Props) {
           ) : null}
         </View>
 
-        <Text style={styles.hint}>Cubit untuk zoom · Ketuk 2x perbesar · Geser saat diperbesar</Text>
+        <Text style={[styles.hint, { bottom: Math.max(20, insets.bottom + 14) }]}>
+          Cubit untuk zoom · Ketuk 2x perbesar · Geser bawah untuk tutup
+        </Text>
       </Animated.View>
     </Modal>
   );
@@ -231,18 +272,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    height: 40,
-    borderRadius: 20,
+    paddingHorizontal: 14,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: 'rgba(17, 19, 27, 0.78)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.18)',
   },
   ctrlLabel: { color: '#FFF', fontSize: 12, fontWeight: '700' },
   closeBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: 'rgba(17, 19, 27, 0.82)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.2)',

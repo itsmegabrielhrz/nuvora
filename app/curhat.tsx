@@ -442,6 +442,7 @@ export default function CurhatBotScreen() {
             <Pressable
               onPress={() => sendTurn('', 'summary', false)}
               disabled={sending || !hasExchange}
+              hitSlop={8}
               style={[
                 styles.toolBtn,
                 {
@@ -457,6 +458,7 @@ export default function CurhatBotScreen() {
             <Pressable
               onPress={handleReset}
               disabled={sending}
+              hitSlop={8}
               style={[styles.toolBtn, { backgroundColor: palette.elevated, borderColor: palette.border }]}
               accessibilityLabel="Percakapan baru"
             >
@@ -466,6 +468,7 @@ export default function CurhatBotScreen() {
               <Pressable
                 onPress={handleClearHistory}
                 disabled={sending}
+                hitSlop={8}
                 style={[styles.toolBtn, { backgroundColor: palette.dangerSoft, borderColor: palette.border }]}
                 accessibilityLabel="Hapus riwayat"
               >
@@ -658,9 +661,9 @@ const styles = StyleSheet.create({
     borderRadius: 99,
   },
   toolBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

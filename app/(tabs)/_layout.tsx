@@ -85,7 +85,7 @@ const HeaderActions = React.memo(function HeaderActions() {
         <Pressable
           onPress={() => router.navigate('/(tabs)/profile')}
           android_ripple={{ color: palette.ripple, borderless: true, radius: 22 }}
-          hitSlop={4}
+          hitSlop={6}
           style={({ pressed }) => [
             styles.avatarBtn,
             { borderColor: palette.violet, opacity: pressed ? 0.8 : 1 },
@@ -228,9 +228,9 @@ const styles = StyleSheet.create({
   },
   avatarBtn: {
     marginLeft: 4,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',

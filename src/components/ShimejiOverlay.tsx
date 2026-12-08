@@ -266,7 +266,7 @@ function ShimejiBuddy({
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 3 || Math.abs(g.dy) > 3,
       onPanResponderGrant: () => {
         modeRef.current = 'drag';
         movedRef.current = false;
@@ -292,6 +292,9 @@ function ShimejiBuddy({
         } else {
           modeRef.current = 'fall';
         }
+      },
+      onPanResponderTerminate: () => {
+        modeRef.current = 'fall';
       },
     })
   ).current;

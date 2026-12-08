@@ -45,6 +45,7 @@ import { apiRequest, resolveMediaUrl, uploadWithProgress } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { StyledName } from '@/components/StyledName';
 import { SwipeTabView } from '@/components/SwipeTabView';
+import { notifyScrollActive, notifyScrollIdle } from '@/lib/perfBus';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 
@@ -455,6 +456,11 @@ export default function ReelsScreen() {
             maxToRenderPerBatch={2}
             windowSize={3}
             removeClippedSubviews={Platform.OS === 'android'}
+            scrollEventThrottle={16}
+            onScrollBeginDrag={notifyScrollActive}
+            onMomentumScrollBegin={notifyScrollActive}
+            onScrollEndDrag={() => notifyScrollIdle(180)}
+            onMomentumScrollEnd={() => notifyScrollIdle(140)}
             getItemLayout={(_, index) => ({ length: viewportH, offset: viewportH * index, index })}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={viewabilityConfigRef}

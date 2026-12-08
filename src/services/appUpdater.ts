@@ -19,7 +19,8 @@ export interface NuvoraAppRelease {
 }
 
 function semverToCode(ver: string): number {
-  const m = ver.replace(/^v/i, '').match(/^(\d+)\.(\d+)(?:\.(\d+))?/);
+  const normalized = ver.replace(/(\d),(\d)/g, '$1.$2');
+  const m = normalized.match(/(\d+)\.(\d+)(?:\.(\d+))?/);
   if (!m) return 0;
   return Number(m[1]) * 10000 + Number(m[2]) * 100 + Number(m[3] || 0);
 }
@@ -46,14 +47,14 @@ function getCurrentVersionCode(): { code: number; exact: boolean } {
   const nativeCode = Number((Constants as any).nativeBuildVersion || 0);
   if (nativeCode > 0) return { code: nativeCode, exact: true };
 
-  return { code: semverToCode(Constants.expoConfig?.version || '2.2.0') || 20200, exact: false };
+  return { code: semverToCode(Constants.expoConfig?.version || '2.9.0') || 20900, exact: false };
 }
 
 export function getAppVersionLabel(): string {
   return (
     (Constants.expoConfig?.extra?.versionName as string | undefined) ||
     Constants.expoConfig?.version ||
-    'KuroFrost 2.0'
+    'KuroFrost 2.9'
   );
 }
 
@@ -152,7 +153,7 @@ export async function checkAppUpdate(
       : data.direct_url || data.download_url || '';
 
   const remoteName = String(data.version_name || '').trim();
-  const remoteCode = Number(data.version_code || 0);
+  const remoteCode = Number(data.version_code || 0) || semverToCode(remoteName);
   const normRemote = normalizeVersionLabel(remoteName);
   const normCurrent = normalizeVersionLabel(currentLabel);
   const normTag = normalizeVersionLabel(currentTag);

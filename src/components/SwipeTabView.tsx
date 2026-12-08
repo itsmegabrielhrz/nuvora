@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
-import { PanResponder, View } from 'react-native';
+import React, { useMemo, useRef } from 'react';
+import { Animated, PanResponder } from 'react-native';
 import { useRouter } from 'expo-router';
+import { isListScrolling } from '@/lib/perfBus';
 
 const TAB_ORDER = [
   '/(tabs)',
@@ -15,32 +16,81 @@ interface SwipeTabViewProps {
 }
 
 /**
- * Smooth horizontal swipe navigation across the 4 primary tabs:
+ * Zero-latency horizontal swipe navigation across the 4 primary tabs:
  * Home <-> Reels <-> Friends <-> Menu
+ * - Guarded against vertical scroll hijacking (perfBus + 2.1x axis ratio)
+ * - Velocity-aware flick commit + GPU-driven micro edge-pull feedback
  */
 export function SwipeTabView({ currentIndex, children }: SwipeTabViewProps) {
   const router = useRouter();
+  const dragX = useRef(new Animated.Value(0)).current;
+  const indexRef = useRef(currentIndex);
+  indexRef.current = currentIndex;
 
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponder: (_evt, g) =>
-          Math.abs(g.dx) > 36 && Math.abs(g.dx) > Math.abs(g.dy) * 1.8,
+        onMoveShouldSetPanResponder: (_evt, g) => {
+          if (isListScrolling()) return false;
+          if (g.numberActiveTouches !== 1) return false;
+          const idx = indexRef.current;
+          // Never steal outward swipes at edge tabs so OS back-gesture / horizontal carousels work cleanly
+          if (idx === 0 && g.dx > 0) return false;
+          if (idx === TAB_ORDER.length - 1 && g.dx < 0) return false;
+          const absX = Math.abs(g.dx);
+          const absY = Math.abs(g.dy);
+          return absX > 18 && absX > absY * 2.1;
+        },
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderMove: (_evt, g) => {
+          // Subtle GPU-composited drag feedback clamped to +-26px
+          const clamped = Math.max(-26, Math.min(26, g.dx * 0.24));
+          dragX.setValue(clamped);
+        },
         onPanResponderRelease: (_evt, g) => {
-          if (Math.abs(g.dx) < 72) return;
-          if (g.dx < 0 && currentIndex < TAB_ORDER.length - 1) {
-            router.navigate(TAB_ORDER[currentIndex + 1] as any);
-          } else if (g.dx > 0 && currentIndex > 0) {
-            router.navigate(TAB_ORDER[currentIndex - 1] as any);
+          const idx = indexRef.current;
+          const absX = Math.abs(g.dx);
+          const absVx = Math.abs(g.vx);
+          const triggered = absX >= 64 || (absVx >= 0.45 && absX >= 24);
+
+          if (triggered) {
+            if (g.dx < 0 && idx < TAB_ORDER.length - 1) {
+              dragX.setValue(0);
+              router.navigate(TAB_ORDER[idx + 1] as any);
+              return;
+            }
+            if (g.dx > 0 && idx > 0) {
+              dragX.setValue(0);
+              router.navigate(TAB_ORDER[idx - 1] as any);
+              return;
+            }
           }
+
+          Animated.spring(dragX, {
+            toValue: 0,
+            useNativeDriver: true,
+            speed: 28,
+            bounciness: 0,
+          }).start();
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(dragX, {
+            toValue: 0,
+            useNativeDriver: true,
+            speed: 28,
+            bounciness: 0,
+          }).start();
         },
       }),
-    [currentIndex, router]
+    [dragX, router]
   );
 
   return (
-    <View style={{ flex: 1 }} {...panResponder.panHandlers}>
+    <Animated.View
+      style={{ flex: 1, transform: [{ translateX: dragX }] }}
+      {...panResponder.panHandlers}
+    >
       {children}
-    </View>
+    </Animated.View>
   );
 }
