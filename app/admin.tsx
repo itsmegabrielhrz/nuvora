@@ -64,8 +64,14 @@ export default function MobileAdminPanelScreen() {
   const [seoDesc, setSeoDesc] = useState('');
   const [seoKeywords, setSeoKeywords] = useState('nuvora, social media, komunitas');
   const [seoCanonical, setSeoCanonical] = useState('https://mierunai.dev');
+  const [seoOgImage, setSeoOgImage] = useState('https://mierunai.dev/assets/img/og-banner.jpg');
   const [seoGoogleVer, setSeoGoogleVer] = useState('');
   const [seoRobots, setSeoRobots] = useState<'index, follow' | 'noindex, nofollow'>('index, follow');
+
+  // Auto-Follow Target Username(s) State
+  const [autoFollowUsernames, setAutoFollowUsernames] = useState('');
+  const [autoFollowOnGenerate, setAutoFollowOnGenerate] = useState(true);
+  const [autoFollowOnRegister, setAutoFollowOnRegister] = useState(true);
 
   // Manage User Subscription Modal
   const [subTarget, setSubTarget] = useState<any | null>(null);
@@ -109,8 +115,12 @@ export default function MobileAdminPanelScreen() {
         setSeoDesc(res.settings.seo_meta_description || '');
         setSeoKeywords(res.settings.seo_meta_keywords || '');
         setSeoCanonical(res.settings.seo_canonical_url || 'https://mierunai.dev');
+        setSeoOgImage(res.settings.seo_og_image || 'https://mierunai.dev/assets/img/og-banner.jpg');
         setSeoGoogleVer(res.settings.seo_google_verification || '');
         setSeoRobots(res.settings.seo_robots_index === 'noindex, nofollow' ? 'noindex, nofollow' : 'index, follow');
+        setAutoFollowUsernames(res.settings.auto_follow_usernames || '');
+        setAutoFollowOnGenerate((res.settings.auto_follow_on_generate ?? '1') !== '0');
+        setAutoFollowOnRegister((res.settings.auto_follow_on_register ?? '1') !== '0');
       }
     } catch (err: any) {
       Alert.alert('Admin Access', err?.message || 'Tidak dapat memuat Admin Panel.');
@@ -228,7 +238,7 @@ export default function MobileAdminPanelScreen() {
 
   const saveSettings = async () => {
     try {
-      await apiRequest('/admin/settings', {
+      const res = await apiRequest<any>('/admin/settings', {
         method: 'POST',
         body: {
           platform_name: platformName.trim() || 'NUVORA',
@@ -246,12 +256,27 @@ export default function MobileAdminPanelScreen() {
           seo_meta_description: seoDesc.trim(),
           seo_meta_keywords: seoKeywords.trim(),
           seo_canonical_url: seoCanonical.trim() || 'https://mierunai.dev',
+          seo_og_image: seoOgImage.trim(),
           seo_google_verification: seoGoogleVer.trim(),
           seo_robots_index: seoRobots,
+          auto_follow_usernames: autoFollowUsernames.trim(),
+          auto_follow_on_generate: autoFollowOnGenerate ? '1' : '0',
+          auto_follow_on_register: autoFollowOnRegister ? '1' : '0',
         },
       });
       setSmtpPass('');
-      Alert.alert('Tersimpan', 'Pengaturan Sistem, SMTP & SEO berhasil disimpan.');
+      if (res?.auto_follow && typeof res.auto_follow.usernames === 'string') {
+        setAutoFollowUsernames(res.auto_follow.usernames);
+      }
+      const missing: string[] = Array.isArray(res?.auto_follow?.missing) ? res.auto_follow.missing : [];
+      if (missing.length > 0) {
+        Alert.alert(
+          'Tersimpan (Catatan Auto-Follow)',
+          `Pengaturan disimpan, tetapi username berikut belum ditemukan aktif: @${missing.join(', @')}.`
+        );
+      } else {
+        Alert.alert('Tersimpan', 'Pengaturan Sistem, Auto-Follow, SMTP & SEO berhasil disimpan.');
+      }
     } catch (err: any) {
       Alert.alert('Error', err?.message);
     }
@@ -462,6 +487,39 @@ export default function MobileAdminPanelScreen() {
 
             <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                <Users size={17} color={palette.violet} />
+                <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Auto-Follow Target Username</Text>
+              </View>
+              <Text style={{ color: palette.muted, fontSize: 12, marginBottom: 4 }}>
+                Username target (pisahkan dengan koma, maks 15 akun)
+              </Text>
+              <TextInput
+                value={autoFollowUsernames}
+                onChangeText={setAutoFollowUsernames}
+                autoCapitalize="none"
+                placeholder="mis. nuvora, admin_official"
+                placeholderTextColor={palette.muted}
+                style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]}
+              />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13, flex: 1, paddingRight: 8 }}>
+                  Auto-follow saat Generate Akun
+                </Text>
+                <Switch value={autoFollowOnGenerate} onValueChange={setAutoFollowOnGenerate} trackColor={{ true: palette.violet }} />
+              </View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13, flex: 1, paddingRight: 8 }}>
+                  Auto-follow saat Pendaftaran Baru
+                </Text>
+                <Switch value={autoFollowOnRegister} onValueChange={setAutoFollowOnRegister} trackColor={{ true: palette.mint }} />
+              </View>
+              <Pressable onPress={saveSettings} style={[styles.saveBtn, { backgroundColor: palette.violet }]}>
+                <Text style={{ color: '#FFF', fontWeight: '800' }}>Simpan Pengaturan Auto-Follow</Text>
+              </Pressable>
+            </View>
+
+            <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                 <Mail size={17} color={palette.mint} />
                 <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>SMTP Email Verification</Text>
               </View>
@@ -536,6 +594,8 @@ export default function MobileAdminPanelScreen() {
               <TextInput value={seoKeywords} onChangeText={setSeoKeywords} placeholder="nuvora, media sosial, komunitas" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
               <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>Canonical Base URL</Text>
               <TextInput value={seoCanonical} onChangeText={setSeoCanonical} autoCapitalize="none" placeholder="https://mierunai.dev" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
+              <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>OG Image (Global) · 1200×630 px</Text>
+              <TextInput value={seoOgImage} onChangeText={setSeoOgImage} autoCapitalize="none" placeholder="https://mierunai.dev/assets/img/og-banner.jpg" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
               <Text style={{ color: palette.muted, fontSize: 12, marginTop: 10, marginBottom: 4 }}>Google Site Verification Code</Text>
               <TextInput value={seoGoogleVer} onChangeText={setSeoGoogleVer} autoCapitalize="none" placeholder="Kode google-site-verification" placeholderTextColor={palette.muted} style={[styles.input, { backgroundColor: palette.elevated, color: palette.text }]} />
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>

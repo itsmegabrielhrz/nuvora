@@ -67,6 +67,10 @@ function navigateFromLink(router: ReturnType<typeof useRouter>, linkUrl?: string
     router.push(`/post/${postMatch[1]}`);
     return;
   }
+  if (linkUrl === '/messages/curhat' || linkUrl.startsWith('/messages/curhat?') || linkUrl === '/curhat' || linkUrl.startsWith('/curhat?')) {
+    router.push('/curhat' as any);
+    return;
+  }
   const msgMatch = linkUrl.match(/^\/messages\/([a-f0-9-]{36})/i);
   if (msgMatch) {
     router.push(`/chat/${msgMatch[1]}`);
@@ -294,6 +298,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'none' }} />
           <Stack.Screen name="post/[id]" options={{ title: 'Post' }} />
           <Stack.Screen name="chat/[id]" options={{ title: 'Conversation' }} />
+          <Stack.Screen name="curhat" options={{ title: 'Teman Cerita' }} />
           <Stack.Screen name="user/[username]" options={{ title: 'Profile' }} />
           <Stack.Screen name="group/[slug]" options={{ title: 'Grup NUVORA' }} />
           <Stack.Screen name="pages" options={{ title: 'Halaman Kreator & Bisnis' }} />

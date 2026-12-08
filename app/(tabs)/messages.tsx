@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { BellOff, Pin, Plus, Search, Trash2, Users, X } from 'lucide-react-native';
+import { BellOff, Pin, Plus, Search, Sparkles, Trash2, Users, X } from 'lucide-react-native';
 import { apiRequest, getCachedApiResponse } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
 import { StyledName } from '@/components/StyledName';
@@ -161,6 +161,10 @@ export default function MessagesScreen() {
     { key: 'archived', label: 'Arsip' },
   ];
 
+  const showCurhatPin =
+    (filter === 'all' || filter === 'unread' || filter === 'friends') &&
+    (!searchQ.trim() || /teman|cerita|curhat|bot|gemini|ai/i.test(searchQ.trim()));
+
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg }}>
       {/* Messenger Search & New Group Header */}
@@ -226,6 +230,43 @@ export default function MessagesScreen() {
         onScrollEndDrag={() => notifyScrollIdle(220)}
         onMomentumScrollEnd={() => notifyScrollIdle(180)}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load(filter, searchQ)} tintColor={palette.violet} />}
+        ListHeaderComponent={
+          showCurhatPin ? (
+            <Pressable
+              onPress={() => router.push('/curhat' as any)}
+              accessibilityRole="button"
+              accessibilityLabel="Buka Bot Curhat Teman Cerita"
+              style={({ pressed }) => [
+                styles.row,
+                styles.curhatPinRow,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.violet + '55',
+                  opacity: pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              <View style={{ position: 'relative' }}>
+                <View style={[styles.curhatAvatar, { backgroundColor: palette.violetSoft, borderColor: palette.violet + '66' }]}>
+                  <Sparkles size={20} color={palette.violet} />
+                </View>
+                <View style={[styles.onlineDot, { borderColor: palette.surface }]} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <Text style={{ color: palette.text, fontSize: 15, fontWeight: '800' }}>Teman Cerita</Text>
+                  <View style={[styles.curhatPill, { backgroundColor: palette.violetSoft, borderColor: palette.violet + '55' }]}>
+                    <Text style={{ color: palette.violet, fontSize: 10, fontWeight: '800', letterSpacing: 0.4 }}>BOT CURHAT</Text>
+                  </View>
+                  <Pin size={12} color={palette.violet} />
+                </View>
+                <Text style={{ color: palette.muted, fontSize: 13, marginTop: 2 }} numberOfLines={1}>
+                  Ruang curhat hangat &amp; suportif · Gemini AI
+                </Text>
+              </View>
+            </Pressable>
+          ) : null
+        }
         ListEmptyComponent={
           loading ? (
             <ActivityIndicator color={palette.violet} style={{ marginTop: 32 }} />
@@ -336,6 +377,9 @@ const styles = StyleSheet.create({
   newGrpBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: 38, paddingHorizontal: 11, borderRadius: 99 },
   filterPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99, borderWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: Radius.lg, borderWidth: 1, marginBottom: 10 },
+  curhatPinRow: { gap: 12 },
+  curhatAvatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  curhatPill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99, borderWidth: 1 },
   onlineDot: { position: 'absolute', right: 0, bottom: 0, width: 12, height: 12, borderRadius: 6, backgroundColor: '#22C55E', borderWidth: 2 },
   reqBtn: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99 },
   badge: { minWidth: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
