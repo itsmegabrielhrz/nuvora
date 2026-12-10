@@ -157,6 +157,7 @@ export interface ConversationItem {
     username: string;
     display_name: string;
     avatar_url: string | null;
+    is_verified?: number | boolean;
     is_online?: boolean;
     name_color?: string | null;
     name_gradient?: string | null;

@@ -287,7 +287,7 @@ const PostCardInner = function PostCard({
                 fontSize={15}
                 fontWeight="700"
               />
-              {Boolean(post.is_verified) && <BadgeCheck size={15} color={palette.mint} />}
+              {(post.is_verified === true || Number(post.is_verified) === 1) && <BadgeCheck size={15} color={palette.mint} />}
               {localPinned && (
                 <View style={[styles.pinBadge, { backgroundColor: palette.violetSoft }]}>
                   <Pin size={10} color={palette.violet} />

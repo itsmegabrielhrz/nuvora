@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Audio } from 'expo-av';
+import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
 import { Camera } from 'expo-camera';
-import * as WebBrowser from 'expo-web-browser';
 import {
-  Globe,
+  ChevronDown,
   History,
   Mic,
   MicOff,
@@ -19,8 +18,9 @@ import {
   X,
 } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { apiRequest, getSiteOrigin } from '@/api/client';
+import { apiRequest } from '@/api/client';
 import { Avatar } from '@/components/Avatar';
+import { stopBackgroundKeepAlive } from '@/services/backgroundKeepAlive';
 import { useAppStore } from '@/store/useAppStore';
 import { Radius, useNuvoraTheme } from '@/theme/tokens';
 import { CallSession } from '@/types/models';
@@ -34,27 +34,35 @@ function formatDuration(sec: number): string {
 export default function MessengerCallScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+
   const user = useAppStore((s) => s.user);
   const theme = useAppStore((s) => s.theme);
+  const activeCallId = useAppStore((s) => s.activeCallId);
+  const activeCall = useAppStore((s) => s.activeCall);
+  const activeCallConnected = useAppStore((s) => s.activeCallConnected);
+  const activeCallReconnecting = useAppStore((s) => s.activeCallReconnecting);
+  const activeCallNetworkError = useAppStore((s) => s.activeCallNetworkError);
+  const activeCallElapsed = useAppStore((s) => s.activeCallElapsed);
+  const muted = useAppStore((s) => s.activeCallMuted);
+  const camOff = useAppStore((s) => s.activeCallCamOff);
+  const frontCam = useAppStore((s) => s.activeCallFrontCam);
+  const speakerOn = useAppStore((s) => s.activeCallSpeaker);
+
+  const setActiveCallSession = useAppStore((s) => s.setActiveCallSession);
+  const patchActiveCallMeta = useAppStore((s) => s.patchActiveCallMeta);
+  const dispatchCallCommand = useAppStore((s) => s.dispatchCallCommand);
+  const clearActiveCall = useAppStore((s) => s.clearActiveCall);
+
   const palette = useNuvoraTheme(theme);
 
-  const [call, setCall] = useState<CallSession | null>(null);
+  const [fetchedCall, setFetchedCall] = useState<CallSession | null>(null);
   const [provider, setProvider] = useState<string>('webrtc');
   const [loading, setLoading] = useState(true);
-  const [muted, setMuted] = useState(false);
-  const [camOff, setCamOff] = useState(false);
-  const [frontCam, setFrontCam] = useState(true);
-  const [speakerOn, setSpeakerOn] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  const [reconnecting, setReconnecting] = useState(false);
-  const [networkError, setNetworkError] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyList, setHistoryList] = useState<any[]>([]);
-  const [busyAction, setBusyAction] = useState(false);
 
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const failCountRef = useRef(0);
-  const closedRef = useRef(false);
+  const call: CallSession | null = activeCallId === id && activeCall ? activeCall : fetchedCall;
 
   const requestMediaPermissions = useCallback(async (needVideo: boolean): Promise<boolean> => {
     try {
@@ -82,95 +90,91 @@ export default function MessengerCallScreen() {
         allowsRecordingIOS: true,
         playsInSilentModeIOS: true,
         staysActiveInBackground: true,
+        interruptionModeIOS: InterruptionModeIOS.DoNotMix,
+        interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
+        shouldDuckAndroid: false,
         playThroughEarpieceAndroid: !useSpeaker,
       });
     } catch {}
   }, []);
 
+  // Load call session & automatically start embedded WebRTC media if caller (or already active)
   useEffect(() => {
     if (!id) return;
     let alive = true;
-    closedRef.current = false;
 
-    const loadStatus = async () => {
+    (async () => {
       try {
-        const res = await apiRequest<{ call: CallSession; provider?: string }>(`/calls/${id}`, { fresh: true });
+        const res = await apiRequest<{ call: CallSession; provider?: string; ice_servers?: any[] }>(`/calls/${id}`, { fresh: true });
         if (!alive) return;
-        failCountRef.current = 0;
-        setReconnecting(false);
-        setNetworkError(null);
-        setCall(res.call);
+        setFetchedCall(res.call);
         if (res.provider) setProvider(res.provider);
         setLoading(false);
 
-        if (['ended', 'declined', 'missed', 'busy'].includes(res.call.status) && !closedRef.current) {
-          closedRef.current = true;
-          if (pollRef.current) clearInterval(pollRef.current);
+        if (['ended', 'declined', 'missed', 'busy'].includes(res.call.status)) {
+          clearActiveCall();
           setTimeout(() => {
-            if (alive) router.back();
-          }, 1100);
+            if (alive && router.canGoBack()) router.back();
+          }, 900);
+          return;
+        }
+
+        const isCaller = Boolean(user && res.call.caller_id === user.id);
+        const alreadyAttached = useAppStore.getState().activeCallId === res.call.id;
+        if (!alreadyAttached && (isCaller || res.call.status === 'active')) {
+          const okPerm = await requestMediaPermissions(res.call.call_type === 'video');
+          if (!alive) return;
+          if (!okPerm) {
+            if (isCaller) {
+              apiRequest(`/calls/${id}/end`, { method: 'POST', body: { reason: 'cancelled' } }).catch(() => {});
+            }
+            if (router.canGoBack()) router.back();
+            return;
+          }
+          await applySpeakerRoute(res.call.call_type === 'video');
+          setActiveCallSession(res.call, isCaller ? 'caller' : 'callee', res.ice_servers || []);
         }
       } catch {
         if (!alive) return;
-        failCountRef.current += 1;
         setLoading(false);
-        if (failCountRef.current >= 2) {
-          setReconnecting(true);
-          setNetworkError('Koneksi terganggu, mencoba menyambung ulang...');
-        }
-        if (failCountRef.current >= 8 && !closedRef.current) {
-          closedRef.current = true;
-          if (pollRef.current) clearInterval(pollRef.current);
-          Alert.alert('Koneksi Terputus', 'Panggilan berakhir karena gangguan jaringan.', [
-            { text: 'OK', onPress: () => router.back() },
-          ]);
-        }
+        Alert.alert('Panggilan', 'Sesi panggilan tidak ditemukan atau telah berakhir.', [
+          { text: 'OK', onPress: () => router.canGoBack() && router.back() },
+        ]);
       }
-    };
+    })();
 
-    loadStatus();
-    pollRef.current = setInterval(loadStatus, 2000);
     return () => {
       alive = false;
-      if (pollRef.current) clearInterval(pollRef.current);
-      Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        playsInSilentModeIOS: true,
-        playThroughEarpieceAndroid: false,
-      }).catch(() => {});
     };
-  }, [id, router]);
+  }, [id, user?.id, requestMediaPermissions, applySpeakerRoute, setActiveCallSession, clearActiveCall, router]);
 
-  // Active call timer
-  useEffect(() => {
-    if (call?.status !== 'active') return;
-    const t = setInterval(() => setElapsed((prev) => prev + 1), 1000);
-    return () => clearInterval(t);
-  }, [call?.status]);
-
-  // Client-side 45s ringing timeout guard for caller
+  // Caller 45s timeout guard while ringing
   useEffect(() => {
     if (!id || !call || call.status !== 'ringing' || call.caller_id !== user?.id) return;
     const t = setTimeout(async () => {
+      if (useAppStore.getState().activeCallConnected) return;
       try {
         await apiRequest(`/calls/${id}/end`, { method: 'POST', body: { reason: 'timeout' } });
       } catch {}
+      clearActiveCall();
+      stopBackgroundKeepAlive('call');
+      if (router.canGoBack()) router.back();
     }, 45000);
     return () => clearTimeout(t);
-  }, [id, call, user?.id]);
+  }, [id, call?.status, call?.caller_id, user?.id, clearActiveCall, router]);
 
   const answerCall = async () => {
     if (!id || busyAction) return;
     setBusyAction(true);
     try {
-      const okPerm = await requestMediaPermissions(call?.call_type === 'video');
+      const needVideo = call?.call_type === 'video';
+      const okPerm = await requestMediaPermissions(needVideo);
       if (!okPerm) return;
-      const defaultSpeaker = call?.call_type === 'video';
-      setSpeakerOn(defaultSpeaker);
-      await applySpeakerRoute(defaultSpeaker);
-      const res = await apiRequest<{ call: CallSession; provider?: string }>(`/calls/${id}/answer`, { method: 'POST' });
-      setCall(res.call);
+      await applySpeakerRoute(needVideo);
+      const res = await apiRequest<{ call: CallSession; provider?: string; ice_servers?: any[] }>(`/calls/${id}/answer`, { method: 'POST' });
+      setFetchedCall(res.call);
       if (res.provider) setProvider(res.provider);
+      setActiveCallSession(res.call, 'callee', res.ice_servers || []);
     } catch (err: any) {
       Alert.alert('Gagal', err?.message || 'Tidak dapat menerima panggilan.');
     } finally {
@@ -182,32 +186,41 @@ export default function MessengerCallScreen() {
     if (!id || busyAction) return;
     setBusyAction(true);
     try {
+      dispatchCallCommand('cleanup');
       const isIncomingRinging = call?.status === 'ringing' && call.callee_id === user?.id;
-      const reason = call?.status === 'active' ? 'hangup' : 'cancelled';
+      const reason = activeCallConnected || call?.status === 'active' ? 'hangup' : 'cancelled';
       await apiRequest(`/calls/${id}/${isIncomingRinging ? 'decline' : 'end'}`, {
         method: 'POST',
         body: isIncomingRinging ? undefined : { reason },
       });
     } catch {}
-    router.back();
+    clearActiveCall();
+    stopBackgroundKeepAlive('call');
+    if (router.canGoBack()) router.back();
   };
 
   const toggleMute = () => {
     const next = !muted;
-    setMuted(next);
-    if (id) apiRequest(`/calls/${id}/signal`, { method: 'POST', body: { signal_type: 'mute', payload: { muted: next } } }).catch(() => {});
+    patchActiveCallMeta({ activeCallMuted: next });
+    dispatchCallCommand('mute', { muted: next });
   };
 
   const toggleCam = () => {
     const next = !camOff;
-    setCamOff(next);
-    if (id) apiRequest(`/calls/${id}/signal`, { method: 'POST', body: { signal_type: 'camera', payload: { off: next } } }).catch(() => {});
+    patchActiveCallMeta({ activeCallCamOff: next });
+    dispatchCallCommand('camera', { off: next });
+  };
+
+  const switchCamera = () => {
+    patchActiveCallMeta({ activeCallFrontCam: !frontCam });
+    dispatchCallCommand('switch_camera');
   };
 
   const toggleSpeaker = async () => {
     const next = !speakerOn;
-    setSpeakerOn(next);
+    patchActiveCallMeta({ activeCallSpeaker: next });
     await applySpeakerRoute(next);
+    dispatchCallCommand('play');
   };
 
   const openHistory = async () => {
@@ -220,25 +233,18 @@ export default function MessengerCallScreen() {
     }
   };
 
-  const openWebRtcRoom = async () => {
-    if (!call) return;
-    const okPerm = await requestMediaPermissions(call.call_type === 'video');
-    if (!okPerm) return;
-    const url = `${getSiteOrigin()}/messages/${encodeURIComponent(call.conversation_id)}?call=${encodeURIComponent(call.id)}`;
-    await WebBrowser.openBrowserAsync(url).catch(() => {});
-  };
-
   const isCallee = Boolean(call && user && call.callee_id === user.id);
   const peerName = isCallee
     ? call?.caller_name || call?.caller_username || 'Pengguna'
     : call?.callee_name || call?.callee_username || 'Pengguna';
   const peerAvatar = isCallee ? call?.caller_avatar || null : call?.callee_avatar || null;
   const isVideo = call?.call_type === 'video';
+  const isLiveVideoBg = Boolean(isVideo && activeCallId === id);
 
-  const statusText = reconnecting
+  const statusText = activeCallReconnecting
     ? 'Menghubungkan ulang...'
-    : call?.status === 'active'
-    ? `Terhubung · ${formatDuration(elapsed)}`
+    : activeCallConnected || call?.status === 'active'
+    ? `Terhubung · ${formatDuration(activeCallElapsed)}`
     : call?.status === 'ringing'
     ? isCallee
       ? 'Panggilan masuk...'
@@ -254,6 +260,17 @@ export default function MessengerCallScreen() {
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: '#0B0E1A' }]}>
       <View style={styles.topActions}>
+        {activeCallId === id ? (
+          <Pressable
+            onPress={() => router.canGoBack() && router.back()}
+            style={styles.histBtn}
+            accessibilityLabel="Kecilkan layar panggilan (tetap terhubung)"
+          >
+            <ChevronDown size={20} color="#E2E8F0" />
+          </Pressable>
+        ) : (
+          <View style={{ width: 38 }} />
+        )}
         <View style={styles.badge}>
           <Text style={{ color: '#48D9C1', fontSize: 11, fontWeight: '800', letterSpacing: 0.8 }}>
             {isVideo ? 'VIDEO CALL' : 'AUDIO CALL'} · {provider.toUpperCase()}
@@ -264,9 +281,9 @@ export default function MessengerCallScreen() {
         </Pressable>
       </View>
 
-      {networkError ? (
+      {activeCallNetworkError ? (
         <View style={styles.warnBar}>
-          <Text style={{ color: '#FDE68A', fontSize: 12.5, fontWeight: '600', textAlign: 'center' }}>{networkError}</Text>
+          <Text style={{ color: '#FDE68A', fontSize: 12.5, fontWeight: '600', textAlign: 'center' }}>{activeCallNetworkError}</Text>
         </View>
       ) : null}
 
@@ -278,29 +295,23 @@ export default function MessengerCallScreen() {
       ) : (
         <View style={styles.container}>
           <View style={styles.headerInfo}>
-            <View style={{ marginVertical: 18 }}>
-              <Avatar uri={peerAvatar} name={peerName} size={112} />
+            {!isLiveVideoBg || !activeCallConnected ? (
+              <View style={{ marginVertical: 18 }}>
+                <Avatar uri={peerAvatar} name={peerName} size={112} />
+              </View>
+            ) : null}
+            <View style={isLiveVideoBg && activeCallConnected ? styles.videoNamePill : undefined}>
+              <Text style={{ color: '#FFFFFF', fontSize: isLiveVideoBg && activeCallConnected ? 18 : 24, fontWeight: '800', textAlign: 'center' }}>
+                {peerName}
+              </Text>
+              <Text style={{ color: activeCallReconnecting ? '#FBBF24' : '#CBD5E1', fontSize: 14, marginTop: 4, textAlign: 'center' }}>
+                {statusText}
+              </Text>
             </View>
-            <Text style={{ color: '#FFFFFF', fontSize: 24, fontWeight: '800' }}>{peerName}</Text>
-            <Text style={{ color: reconnecting ? '#FBBF24' : '#94A3B8', fontSize: 15, marginTop: 6 }}>
-              {statusText}
-            </Text>
-            {isVideo && call?.status === 'active' && (
-              <Text style={{ color: '#64748B', fontSize: 12, marginTop: 4 }}>
-                Kamera: {camOff ? 'Nonaktif' : frontCam ? 'Depan' : 'Belakang'} · Speaker: {speakerOn ? 'Aktif' : 'Earpiece'}
-              </Text>
-            )}
-
-            <Pressable onPress={openWebRtcRoom} style={styles.webrtcPill}>
-              <Globe size={15} color="#48D9C1" />
-              <Text style={{ color: '#E2E8F0', fontSize: 12.5, fontWeight: '700' }}>
-                Buka Stream Audio/Video Penuh
-              </Text>
-            </Pressable>
           </View>
 
           <View style={styles.controls}>
-            {call?.status === 'ringing' && isCallee ? (
+            {call?.status === 'ringing' && isCallee && activeCallId !== id ? (
               <>
                 <Pressable disabled={busyAction} onPress={endOrDecline} style={[styles.circleBtn, { backgroundColor: '#EF4444' }]} accessibilityLabel="Tolak panggilan">
                   <PhoneOff size={26} color="#FFF" />
@@ -313,7 +324,7 @@ export default function MessengerCallScreen() {
               <>
                 <Pressable
                   onPress={toggleMute}
-                  style={[styles.circleBtn, { backgroundColor: muted ? '#FFFFFF' : 'rgba(255,255,255,0.14)' }]}
+                  style={[styles.circleBtn, { backgroundColor: muted ? '#FFFFFF' : 'rgba(15,23,42,0.72)' }]}
                   accessibilityLabel="Mute mikrofon"
                 >
                   {muted ? <MicOff size={22} color="#0F172A" /> : <Mic size={22} color="#FFF" />}
@@ -321,7 +332,7 @@ export default function MessengerCallScreen() {
 
                 <Pressable
                   onPress={toggleSpeaker}
-                  style={[styles.circleBtn, { backgroundColor: speakerOn ? '#FFFFFF' : 'rgba(255,255,255,0.14)' }]}
+                  style={[styles.circleBtn, { backgroundColor: speakerOn ? '#FFFFFF' : 'rgba(15,23,42,0.72)' }]}
                   accessibilityLabel="Toggle speaker"
                 >
                   {speakerOn ? <Volume2 size={22} color="#0F172A" /> : <VolumeX size={22} color="#FFF" />}
@@ -331,14 +342,14 @@ export default function MessengerCallScreen() {
                   <>
                     <Pressable
                       onPress={toggleCam}
-                      style={[styles.circleBtn, { backgroundColor: camOff ? '#FFFFFF' : 'rgba(255,255,255,0.14)' }]}
+                      style={[styles.circleBtn, { backgroundColor: camOff ? '#FFFFFF' : 'rgba(15,23,42,0.72)' }]}
                       accessibilityLabel="Matikan kamera"
                     >
                       {camOff ? <VideoOff size={22} color="#0F172A" /> : <Video size={22} color="#FFF" />}
                     </Pressable>
                     <Pressable
-                      onPress={() => setFrontCam((f) => !f)}
-                      style={[styles.circleBtn, { backgroundColor: 'rgba(255,255,255,0.14)' }]}
+                      onPress={switchCamera}
+                      style={[styles.circleBtn, { backgroundColor: 'rgba(15,23,42,0.72)' }]}
                       accessibilityLabel="Ganti kamera depan atau belakang"
                     >
                       <RefreshCw size={20} color="#FFF" />
@@ -387,26 +398,15 @@ export default function MessengerCallScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, zIndex: 50 },
   topActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 10 },
-  histBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
-  warnBar: { marginHorizontal: 18, marginTop: 10, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: 'rgba(245,158,11,0.16)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.35)' },
+  histBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(15,23,42,0.72)', alignItems: 'center', justifyContent: 'center' },
+  warnBar: { marginHorizontal: 18, marginTop: 10, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: 'rgba(245,158,11,0.2)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.4)' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  container: { flex: 1, justifyContent: 'space-between', paddingVertical: 28, paddingHorizontal: 20 },
-  headerInfo: { alignItems: 'center', marginTop: 16 },
-  badge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: Radius.pill, backgroundColor: 'rgba(72,217,193,0.14)' },
-  webrtcPill: {
-    marginTop: 22,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: Radius.pill,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(72,217,193,0.3)',
-  },
+  container: { flex: 1, justifyContent: 'space-between', paddingVertical: 24, paddingHorizontal: 20 },
+  headerInfo: { alignItems: 'center', marginTop: 12 },
+  videoNamePill: { backgroundColor: 'rgba(11,14,26,0.65)', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 16 },
+  badge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: Radius.pill, backgroundColor: 'rgba(11,14,26,0.75)', borderWidth: 1, borderColor: 'rgba(72,217,193,0.35)' },
   controls: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 16, marginBottom: 14 },
   circleBtn: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
 });

@@ -11,7 +11,7 @@ const DISK_CACHE_FILE = `${FileSystem.cacheDirectory || FileSystem.documentDirec
 let memToken: string | null | undefined = undefined;
 const GET_CACHE_TTL_MS = 18000;
 const DISK_CACHE_MAX_AGE_MS = 1000 * 60 * 60 * 12; // 12 hours stale-while-revalidate
-const PERSIST_PREFIXES = ['/feed?', '/messages', '/pages?', '/communities', '/subscription'];
+const PERSIST_PREFIXES = ['/feed?', '/messages', '/friends', '/reels', '/daily-trend', '/pages?', '/communities', '/subscription'];
 const getCache = new Map<string, { ts: number; data: any }>();
 const inFlightGets = new Map<string, Promise<any>>();
 let diskHydrated = false;
@@ -88,7 +88,7 @@ function scheduleDiskCacheFlush(): void {
         if (PERSIST_PREFIXES.some((p) => k.startsWith(p))) {
           snapshot[k] = v;
           count++;
-          if (count >= 10) break;
+          if (count >= 14) break;
         }
       }
       const serialized = JSON.stringify(snapshot);

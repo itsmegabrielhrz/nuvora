@@ -7,6 +7,7 @@ import * as SecureStore from 'expo-secure-store';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { hydrateApiDiskCache } from '@/api/client';
+import { GlobalCallHost } from '@/components/GlobalCallHost';
 import { GlobalGroupMusicHost } from '@/components/GlobalGroupMusicHost';
 import { ShimejiOverlay } from '@/components/ShimejiOverlay';
 import { isListScrolling } from '@/lib/perfBus';
@@ -321,6 +322,7 @@ export default function RootLayout() {
           <Stack.Screen name="missions" options={{ title: 'Misi Free Trial' }} />
           <Stack.Screen name="daily-trend" options={{ title: 'Daily Trend' }} />
         </Stack>
+        <GlobalCallHost />
         <GlobalGroupMusicHost />
         <ShimejiOverlay />
       </View>

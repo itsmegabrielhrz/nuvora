@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { Music2, SkipForward, Volume2, VolumeX, X } from 'lucide-react-native';
 import { apiRequest } from '@/api/client';
+import { startBackgroundKeepAlive, stopBackgroundKeepAlive } from '@/services/backgroundKeepAlive';
 import { GroupMusicState, useAppStore } from '@/store/useAppStore';
 import { useNuvoraTheme } from '@/theme/tokens';
 
@@ -115,6 +116,7 @@ export function GlobalGroupMusicHost() {
   const state = useAppStore((s) => s.musicState);
   const receivedAt = useAppStore((s) => s.musicReceivedAt);
   const unlockTick = useAppStore((s) => s.musicUnlockTick);
+  const hasActiveCall = useAppStore((s) => Boolean(s.activeCallId));
   const setMusicSession = useAppStore((s) => s.setMusicSession);
   const clearMusicSession = useAppStore((s) => s.clearMusicSession);
   const setMusicPlaybackFlags = useAppStore((s) => s.setMusicPlaybackFlags);
@@ -135,20 +137,27 @@ export function GlobalGroupMusicHost() {
   const reportedErrRef = useRef<string>('');
   const lastNotifTitleRef = useRef<string>('');
   const lastNativeSeekRef = useRef<number>(0);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const receivedAtRef = useRef(receivedAt);
+  receivedAtRef.current = receivedAt;
 
   const playerHtml = useMemo(() => buildFallbackWebPlayerHtml(), []);
 
   const isPlaying = Boolean(userId && convId && state?.bot_in_group && state.status === 'playing' && state.current?.video_id);
-  const effectiveMuted = Boolean(state?.effective_muted ?? (state?.global_muted || state?.user_muted));
+  // Automatically mute group music while user is in an active voice/video call so voice stays crystal clear
+  const effectiveMuted = Boolean(hasActiveCall || (state?.effective_muted ?? (state?.global_muted || state?.user_muted)));
   const isInsideThisChat = Boolean(convId && pathname === `/chat/${convId}`);
 
+  // Ref-stable position estimator so 6s background state polling NEVER cancels or restarts Audio.Sound.createAsync
   const getExpectedPos = useCallback(() => {
-    if (!isPlaying || !state?.current) return 0;
-    const base = Number(state.current.elapsed_sec || 0);
-    const dt = Math.max(0, (Date.now() - (receivedAt || Date.now())) / 1000);
-    const dur = Number(state.current.duration_sec || 0);
+    const st = stateRef.current;
+    if (!st?.current) return 0;
+    const base = Number(st.current.elapsed_sec || 0);
+    const dt = Math.max(0, (Date.now() - (receivedAtRef.current || Date.now())) / 1000);
+    const dur = Number(st.current.duration_sec || 0);
     return dur > 0 ? Math.min(base + dt, dur) : base + dt;
-  }, [isPlaying, receivedAt, state?.current]);
+  }, []);
 
   const sendMusicEvent = useCallback(
     async (eventName: string, queueId: string, durationSec = 0, errorMsg = '') => {
@@ -179,55 +188,50 @@ export function GlobalGroupMusicHost() {
     }
   }, []);
 
-  // Configure native background audio mode + silent ongoing Android media notification while playing
+  // Configure native background audio mode + real Android Foreground Service while playing
   useEffect(() => {
     if (!isPlaying || !state?.current || !convId) {
       lastNotifTitleRef.current = '';
       setExpanded(false);
       setUseWebFallback(false);
       unloadNativeSound();
+      stopBackgroundKeepAlive('music');
       Notifications.dismissNotificationAsync(MUSIC_NOTIF_ID).catch(() => {});
       return;
     }
 
-    Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      playsInSilentModeIOS: true,
-      staysActiveInBackground: true,
-      interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-      interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-      shouldDuckAndroid: false,
-      playThroughEarpieceAndroid: false,
-    }).catch(() => {});
-
     const trackTitle = state.current.title || 'NUVORA Music';
-    if (lastNotifTitleRef.current !== trackTitle) {
-      lastNotifTitleRef.current = trackTitle;
-      (async () => {
-        if (Platform.OS === 'android') {
-          await Notifications.setNotificationChannelAsync(MUSIC_CHANNEL_ID, {
-            name: 'NUVORA Group Music Playback',
-            importance: Notifications.AndroidImportance.LOW,
-            enableVibrate: false,
-            sound: null,
-          }).catch(() => {});
-        }
-        await Notifications.scheduleNotificationAsync({
-          identifier: MUSIC_NOTIF_ID,
-          content: {
-            title: `🎵 ${trackTitle}`,
-            body: `${state.current?.artist || 'YouTube'} · Sedang diputar di background`,
-            sticky: true,
-            autoDismiss: false,
-            sound: false,
-            data: { link_url: `/messages/${convId}` },
-            ...(Platform.OS === 'android' ? { channelId: MUSIC_CHANNEL_ID } : {}),
-          } as any,
-          trigger: null,
-        }).catch(() => {});
-      })();
+    const trackArtist = state.current.artist || 'NUVORA Group Music';
+
+    // Real Android Foreground Service (mediaPlayback + Partial WakeLock + WifiLock) keeps playback alive across app switches
+    startBackgroundKeepAlive('music', `🎵 ${trackTitle}`, `${trackArtist} · Sedang diputar di latar belakang`);
+
+    if (!hasActiveCall) {
+      Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: true,
+        interruptionModeIOS: InterruptionModeIOS.DoNotMix,
+        interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
+        shouldDuckAndroid: false,
+        playThroughEarpieceAndroid: false,
+      }).catch(() => {});
     }
-  }, [convId, isPlaying, state?.current?.queue_id, state?.current?.title, state?.current?.artist, unloadNativeSound]);
+
+    if (Platform.OS !== 'android' && lastNotifTitleRef.current !== trackTitle) {
+      lastNotifTitleRef.current = trackTitle;
+      Notifications.scheduleNotificationAsync({
+        identifier: MUSIC_NOTIF_ID,
+        content: {
+          title: `🎵 ${trackTitle}`,
+          body: `${trackArtist} · Sedang diputar di background`,
+          sound: false,
+          data: { link_url: `/messages/${convId}` },
+        } as any,
+        trigger: null,
+      }).catch(() => {});
+    }
+  }, [convId, hasActiveCall, isPlaying, state?.current?.queue_id, state?.current?.title, state?.current?.artist, unloadNativeSound]);
 
   // PRIMARY ENGINE: Native ExoPlayer / AVPlayer background audio via /music/stream
   useEffect(() => {

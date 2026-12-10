@@ -15,7 +15,7 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Google from 'expo-auth-session/providers/google';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Eye, EyeOff, Globe } from 'lucide-react-native';
-import Svg, { Polygon, Rect } from 'react-native-svg';
+import Svg, { Path, Polygon, Rect } from 'react-native-svg';
 import { apiRequest, getApiBaseUrl } from '@/api/client';
 import { t } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
@@ -89,11 +89,9 @@ export default function LoginScreen() {
           <View style={styles.logoBox}>
             <Svg width={64} height={64} viewBox="0 0 180 180">
               <Rect x="6" y="6" width="168" height="168" rx="42" fill="#11131B" stroke="#262B3E" strokeWidth="3" />
-              <Rect x="26" y="46" width="15" height="88" rx="2" fill="#FFFFFF" />
-              <Polygon points="26,46 42,46 82,134 66,134" fill="#FFFFFF" />
-              <Rect x="67" y="46" width="15" height="88" rx="2" fill="#FFFFFF" />
-              <Polygon points="92,46 108,46 130,134 114,134" fill="#8067EB" />
-              <Polygon points="114,134 130,134 154,46 138,46" fill="#48D9C1" />
+              <Polygon points="72,46 90,46 124,134 106,134" fill="#8067EB" />
+              <Polygon points="106,134 124,134 152,46 134,46" fill="#48D9C1" />
+              <Path d="M28 134V46H46L72 99V46H90V134H72L46 81V134H28Z" fill="#FFFFFF" />
             </Svg>
           </View>
           <Text style={[styles.title, { color: palette.text }]}>NUVORA</Text>

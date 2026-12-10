@@ -64,6 +64,20 @@ interface AppState {
   musicBuffering: boolean;
   musicAutoplayBlocked: boolean;
   musicUnlockTick: number;
+  activeCallId: string | null;
+  activeCall: any | null;
+  activeCallIceServers: any[];
+  activeCallRole: 'caller' | 'callee' | null;
+  activeCallConnected: boolean;
+  activeCallReconnecting: boolean;
+  activeCallNetworkError: string | null;
+  activeCallElapsed: number;
+  activeCallMuted: boolean;
+  activeCallCamOff: boolean;
+  activeCallFrontCam: boolean;
+  activeCallSpeaker: boolean;
+  activeCallCommand: { id: number; type: string; payload?: any } | null;
+  incomingCall: any | null;
   bootstrap: () => Promise<void>;
   login: (identity: string, password: string) => Promise<void>;
   loginWithGoogle: (idToken: string) => Promise<void>;
@@ -97,6 +111,21 @@ interface AppState {
   clearMusicSession: () => void;
   setMusicPlaybackFlags: (flags: { buffering?: boolean; autoplayBlocked?: boolean }) => void;
   triggerMusicUnlock: () => void;
+  setActiveCallSession: (call: any | null, role: 'caller' | 'callee' | null, iceServers?: any[]) => void;
+  patchActiveCallMeta: (patch: Partial<{
+    activeCall: any;
+    activeCallConnected: boolean;
+    activeCallReconnecting: boolean;
+    activeCallNetworkError: string | null;
+    activeCallElapsed: number;
+    activeCallMuted: boolean;
+    activeCallCamOff: boolean;
+    activeCallFrontCam: boolean;
+    activeCallSpeaker: boolean;
+  }>) => void;
+  dispatchCallCommand: (type: string, payload?: any) => void;
+  clearActiveCall: () => void;
+  setIncomingCall: (call: any | null) => void;
 }
 
 function boolPref(val: number | boolean | undefined, fallback = true): boolean {
@@ -131,6 +160,20 @@ export const useAppStore = create<AppState>((set, get) => ({
   musicBuffering: false,
   musicAutoplayBlocked: false,
   musicUnlockTick: 0,
+  activeCallId: null,
+  activeCall: null,
+  activeCallIceServers: [],
+  activeCallRole: null,
+  activeCallConnected: false,
+  activeCallReconnecting: false,
+  activeCallNetworkError: null,
+  activeCallElapsed: 0,
+  activeCallMuted: false,
+  activeCallCamOff: false,
+  activeCallFrontCam: true,
+  activeCallSpeaker: false,
+  activeCallCommand: null,
+  incomingCall: null,
 
   bootstrap: async () => {
     const token = await getStoredToken();
@@ -258,6 +301,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       musicState: null,
       musicBuffering: false,
       musicAutoplayBlocked: false,
+      activeCallId: null,
+      activeCall: null,
+      activeCallIceServers: [],
+      activeCallRole: null,
+      activeCallConnected: false,
+      activeCallReconnecting: false,
+      activeCallNetworkError: null,
+      activeCallElapsed: 0,
+      incomingCall: null,
     });
   },
 
@@ -330,4 +382,40 @@ export const useAppStore = create<AppState>((set, get) => ({
       musicAutoplayBlocked: flags.autoplayBlocked !== undefined ? flags.autoplayBlocked : s.musicAutoplayBlocked,
     })),
   triggerMusicUnlock: () => set((s) => ({ musicUnlockTick: s.musicUnlockTick + 1, musicAutoplayBlocked: false })),
+  setActiveCallSession: (call, role, iceServers) =>
+    set({
+      activeCallId: call?.id ? String(call.id) : null,
+      activeCall: call,
+      activeCallRole: role,
+      activeCallIceServers: Array.isArray(iceServers) ? iceServers : [],
+      activeCallConnected: false,
+      activeCallReconnecting: false,
+      activeCallNetworkError: null,
+      activeCallElapsed: 0,
+      activeCallMuted: false,
+      activeCallCamOff: false,
+      activeCallFrontCam: true,
+      activeCallSpeaker: call?.call_type === 'video',
+      incomingCall: null,
+    }),
+  patchActiveCallMeta: (patch) => set(patch),
+  dispatchCallCommand: (type, payload) =>
+    set({ activeCallCommand: { id: Date.now() + Math.random(), type, payload } }),
+  clearActiveCall: () =>
+    set({
+      activeCallId: null,
+      activeCall: null,
+      activeCallIceServers: [],
+      activeCallRole: null,
+      activeCallConnected: false,
+      activeCallReconnecting: false,
+      activeCallNetworkError: null,
+      activeCallElapsed: 0,
+      activeCallMuted: false,
+      activeCallCamOff: false,
+      activeCallFrontCam: true,
+      activeCallSpeaker: false,
+      activeCallCommand: null,
+    }),
+  setIncomingCall: (incomingCall) => set({ incomingCall }),
 }));

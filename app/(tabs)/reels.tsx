@@ -164,7 +164,13 @@ export default function ReelsScreen() {
   }, [userId]);
 
   useEffect(() => {
-    Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
+    // Preserve staysActiveInBackground=true and never clobber active voice/video call audio mode
+    if (!useAppStore.getState().activeCallId) {
+      Audio.setAudioModeAsync({
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: true,
+      }).catch(() => {});
+    }
     loadReels();
   }, [loadReels]);
 

@@ -50,6 +50,9 @@
         "WAKE_LOCK",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "FOREGROUND_SERVICE_MICROPHONE",
+        "MODIFY_AUDIO_SETTINGS",
+        "BLUETOOTH_CONNECT",
         "RECEIVE_BOOT_COMPLETED",
         "REQUEST_INSTALL_PACKAGES"
       ],
@@ -87,6 +90,7 @@
       ]
     },
     "plugins": [
+      "./plugins/withBackgroundMediaAndCalls",
       "expo-router",
       "expo-secure-store",
       [
